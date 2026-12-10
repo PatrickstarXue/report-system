@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="classic" data-tone="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>国产信创银行综合报送系统</title>
+  <script>
+    // 首屏前应用已保存的主题与明暗，避免默认样式闪一下
+    (function () {
+      try {
+        var themes = ['classic', 'linear', 'glass']
+        var tones = ['light', 'dark', 'auto']
+        var theme = localStorage.getItem('report-theme')
+        var tone = localStorage.getItem('report-tone')
+        var root = document.documentElement
+        if (themes.indexOf(theme) > -1) root.setAttribute('data-theme', theme)
+        if (theme === 'glass' && tones.indexOf(tone) > -1) root.setAttribute('data-tone', tone)
+        // 跟随系统时，首屏就用系统外观，避免先浅后深闪一下
+        if (theme === 'glass' && tone === 'auto' && window.matchMedia) {
+          root.setAttribute('data-tone-auto', '1')
+        }
+      } catch (e) { /* ignore */ }
+    })()
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+package com.bank.report.sys.service.impl;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.bank.report.common.api.ResultCode;
+import com.bank.report.common.constant.CommonConstants;
+import com.bank.report.common.exception.BusinessException;
+import com.bank.report.common.security.LoginUser;
+import com.bank.report.common.security.UserContext;
+import com.bank.report.common.util.JwtUtil;
+import com.bank.report.common.util.PasswordUtil;
+import com.bank.report.sys.config.SecurityProperties;
+import com.bank.report.sys.dto.LoginRequest;
+import com.bank.report.sys.dto.LoginResponse;
+import com.bank.report.sys.dto.PasswordChangeRequest;
+import com.bank.report.sys.entity.SysLoginLog;
+import com.bank.report.common.api.model.SysOrg;
+import com.bank.report.common.api.model.SysUser;
+import com.bank.report.sys.mapper.SysLoginLogMapper;
+import com.bank.report.sys.mapper.SysUserMapper;
+import com.bank.report.sys.service.AuthService;
+import com.bank.report.sys.service.SysOrgService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * 认证服务实现
+ */
+@Service
+public class AuthServiceImpl implements AuthService {
+
+    @Autowired
+    private SysUserMapper userMapper;
+
+    @Autowired
+    private SysLoginLogMapper loginLogMapper;
+
+    @Autowired
+    private SysOrgService orgService;
+
+    @Autowired
+    private JwtUtil jwtUtil;
+
+    @Autowired
+    private SecurityProperties securityProperties;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginResponse login(LoginRequest request, String ip, String userAgent) {
+        SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery()
+                .eq(SysUser::getUsername, request.getUsername()));
+
+        if (user == null) {
+            writeLoginLog(null, request.getUsername(), "LOGIN_FAIL", ip, userAgent, 0, "用户不存在");
+            throw new BusinessException(ResultCode.LOGIN_FAILED);
+        }
+        if (!CommonConstants.STATUS_ENABLED.equals(user.getStatus())) {
+            writeLoginLog(user.getId(), user.getUsername(), "LOGIN_FAIL", ip, userAgent, 0, "账号已停用");
+            throw new BusinessException(ResultCode.ACCOUNT_DISABLED);
+        }
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+            writeLoginLog(user.getId(), user.getUsername(), "LOGIN_FAIL", ip, userAgent, 0, "账号已锁定");
+            throw new BusinessException(ResultCode.ACCOUNT_LOCKED);
+        }
+        if (!PasswordUtil.matches(request.getPassword(), user.getPassword())) {
+            handleLoginFailure(user, ip, userAgent);
+            throw new BusinessException(ResultCode.LOGIN_FAILED);
+        }
+
+        user.setLoginFailCount(0);
+        user.setLockedUntil(null);
+        user.setLastLoginTime(LocalDateTime.now());
+        user.setLastLoginIp(ip);
+        userMapper.updateById(user);
+
+        LoginUser loginUser = buildLoginUser(user);
+        String token = jwtUtil.generateToken(loginUser);
+        writeLoginLog(user.getId(), user.getUsername(), "LOGIN", ip, userAgent, 1, "登录成功");
+
+        LoginResponse response = new LoginResponse();
+        response.setToken(token);
+        response.setAuthorization(securityProperties.getTokenPrefix() + token);
+        response.setUserId(user.getId());
+        response.setUsername(user.getUsername());
+        response.setRealName(user.getRealName());
+        response.setOrgId(user.getOrgId());
+        response.setOrgCode(user.getOrgCode());
+        SysOrg org = orgService.getById(user.getOrgId());
+        response.setOrgName(org == null ? null : org.getOrgName());
+        response.setRoles(loginUser.getRoles());
+        response.setPermissions(loginUser.getPermissions());
+        response.setExpireIn(securityProperties.getJwtExpireMinutes());
+        return response;
+    }
+
+    private void handleLoginFailure(SysUser user, String ip, String userAgent) {
+        int failCount = (user.getLoginFailCount() == null ? 0 : user.getLoginFailCount()) + 1;
+        user.setLoginFailCount(failCount);
+        String message = "密码错误";
+        if (failCount >= securityProperties.getPassword().getMaxRetry()) {
+            user.setLockedUntil(LocalDateTime.now().plusMinutes(securityProperties.getPassword().getLockMinutes()));
+            user.setLoginFailCount(0);
+            message = "连续输错密码，账号锁定 " + securityProperties.getPassword().getLockMinutes() + " 分钟";
+        }
+        userMapper.updateById(user);
+        writeLoginLog(user.getId(), user.getUsername(), "LOGIN_FAIL", ip, userAgent, 0, message);
+    }
+
+    private LoginUser buildLoginUser(SysUser user) {
+        LoginUser loginUser = new LoginUser();
+        loginUser.setUserId(user.getId());
+        loginUser.setUsername(user.getUsername());
+        loginUser.setRealName(user.getRealName());
+        loginUser.setOrgId(user.getOrgId());
+        loginUser.setOrgCode(user.getOrgCode());
+
+        SysOrg org = orgService.getById(user.getOrgId());
+        loginUser.setOrgPath(org == null ? null : org.getOrgPath());
+
+        Set<String> roleCodes = new HashSet<>(userMapper.selectRoleCodesByUserId(user.getId()));
+        Set<String> permissionCodes = new HashSet<>(userMapper.selectPermissionCodesByUserId(user.getId()));
+        loginUser.setRoles(roleCodes);
+        loginUser.setPermissions(permissionCodes);
+
+        String dataScope = CommonConstants.DATA_SCOPE_ORG;
+        if (roleCodes.contains(CommonConstants.SUPER_ADMIN_ROLE)) {
+            dataScope = CommonConstants.DATA_SCOPE_ALL;
+        } else if (StringUtils.hasText(user.getDataScope())) {
+            dataScope = user.getDataScope();
+        }
+        loginUser.setDataScope(dataScope);
+        loginUser.setLoginTime(System.currentTimeMillis());
+        return loginUser;
+    }
+
+    private void writeLoginLog(String userId, String username, String type, String ip,
+                               String userAgent, int status, String message) {
+        SysLoginLog log = new SysLoginLog();
+        log.setUserId(userId);
+        log.setUsername(username);
+        log.setLoginType(type);
+        log.setIp(ip);
+        log.setUserAgent(userAgent);
+        log.setStatus(status);
+        log.setMessage(message);
+        log.setLoginTime(LocalDateTime.now());
+        loginLogMapper.insert(log);
+    }
+
+    @Override
+    public void logout() {
+        UserContext.clear();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(PasswordChangeRequest request) {
+        LoginUser current = UserContext.require();
+        SysUser user = userMapper.selectById(current.getUserId());
+        if (user == null) {
+            throw new BusinessException(ResultCode.DATA_NOT_FOUND);
+        }
+        if (!PasswordUtil.matches(request.getOldPassword(), user.getPassword())) {
+            throw new BusinessException(ResultCode.PASSWORD_ERROR);
+        }
+        SecurityProperties.Password policy = securityProperties.getPassword();
+        if (!PasswordUtil.checkComplexity(request.getNewPassword(), policy.isComplexity(),
+                policy.getMinLength(), policy.getMaxLength())) {
+            throw new BusinessException(ResultCode.PASSWORD_WEAK);
+        }
+        if (PasswordUtil.matches(request.getNewPassword(), user.getPassword())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "新密码不能与当前密码相同");
+        }
+        user.setPassword(PasswordUtil.encode(request.getNewPassword()));
+        user.setPasswordUpdateTime(LocalDateTime.now());
+        userMapper.updateById(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resetPassword(String userId) {
+        SysUser user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ResultCode.DATA_NOT_FOUND);
+        }
+        user.setPassword(PasswordUtil.encode("Admin@123456"));
+        user.setPasswordUpdateTime(LocalDateTime.now());
+        user.setLoginFailCount(0);
+        user.setLockedUntil(null);
+        userMapper.updateById(user);
+    }
+}

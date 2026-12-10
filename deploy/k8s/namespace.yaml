@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: report-platform
+  labels:
+    app.kubernetes.io/part-of: report-platform
+---
+# 统一的 ConfigMap：所有服务共享的公共配置
+# 注意：数据库密码、JWT 密钥等敏感项必须放 Secret，不放这里
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: report-common-config
+  namespace: report-platform
+data:
+  NACOS_ADDR: "nacos.report-platform.svc.cluster.local:8848"
+  SPRING_PROFILES_ACTIVE: "k8s"
+  TZ: "Asia/Shanghai"
+  # 走网关：下游信 X-User-* 请求头，不再解析 JWT
+  REPORT_GATEWAY_TRUST_HEADER: "true"

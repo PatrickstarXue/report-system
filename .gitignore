@@ -1,0 +1,26 @@
+# Maven build outputs
+**/target/
+
+# Frontend dependencies and build output
+report-web/node_modules/
+report-web/dist/
+
+# Local workspace, notes, backups and secrets
+.workbuddy/
+.impeccable.md
+
+# IDE / OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Local environment and secrets
+.env
+.env.*
+*.local

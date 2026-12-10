@@ -1,0 +1,164 @@
+/*
+ * 基础层：与主题无关的排版、间距、通用结构件。
+ * 颜色语义 token（--wb-brand / --wb-bg / --wb-line ...）由主题文件提供：
+ *   assets/styles/themes/classic.css（默认，深蓝政务风）
+ *   assets/styles/themes/linear.css（Linear 风格，中性克制）
+ * 主题由 <html data-theme="xxx"> 切换，见 utils/theme.js。
+ */
+:root {
+  /* 字体 */
+  --wb-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --wb-font-num: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* 间距 */
+  --wb-s1: 4px;
+  --wb-s2: 8px;
+  --wb-s3: 12px;
+  --wb-s4: 16px;
+  --wb-s5: 20px;
+  --wb-s6: 24px;
+  --wb-s8: 32px;
+  --wb-s10: 40px;
+
+  /* 圆角与阴影（主题可覆盖） */
+  --wb-radius: 4px;
+  --wb-radius-lg: 6px;
+  --wb-shadow: 0 1px 2px rgba(24, 35, 56, .06);
+  --wb-shadow-lift: 0 6px 20px rgba(24, 35, 56, .10);
+
+  /* 动效（主题可覆盖时长与曲线） */
+  --wb-ease: cubic-bezier(.16, 1, .3, 1);
+  --wb-dur: 180ms;
+
+  /* 版式节奏：表格行高、控件高度、区块内边距（主题可覆盖） */
+  --wb-row-h: 40px;
+  --wb-control-h: 32px;
+  --wb-card-pad: 16px;
+}
+
+html, body, #app {
+  font-family: var(--wb-font);
+  color: var(--wb-ink);
+  background: var(--wb-bg);
+}
+
+/* 背景层：body / #app 的数据图文案
+   这里声明的是数据地址而不是颜色，所以由基础层统一声明；谁生效由该主题的 --wb-glass-bg 决定，
+   没定义该变量的主题（classic / linear）拿到的是 none，等于不画图，行为与之前一致。
+   glass 主题下这两个变量由主题文件切成 scroll，让内容滚到功能层底下。 */
+body, #app {
+  background-image: var(--wb-glass-bg, none);
+  background-attachment: var(--wb-glass-bg-attach, fixed);
+  background-repeat: no-repeat;
+}
+
+/* 统一交互反馈：仅 transform / opacity，避免布局抖动 */
+button, a, [role="button"], .el-button, .el-menu-item, .el-tabs__item {
+  transition: color var(--wb-dur) var(--wb-ease),
+              background-color var(--wb-dur) var(--wb-ease),
+              border-color var(--wb-dur) var(--wb-ease),
+              transform var(--wb-dur) var(--wb-ease),
+              opacity var(--wb-dur) var(--wb-ease);
+}
+
+button:active:not(:disabled), .el-button:active:not(.is-disabled) {
+  transform: translateY(1px);
+}
+
+:focus-visible {
+  outline: 2px solid var(--wb-brand);
+  outline-offset: 2px;
+}
+
+/* 通用结构件 */
+.wb-panel {
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-radius-lg);
+}
+
+.wb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wb-s4);
+  padding-bottom: var(--wb-s3);
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.wb-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--wb-ink);
+  letter-spacing: -.01em;
+}
+
+.wb-num {
+  font-family: var(--wb-font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+
+.wb-label {
+  font-size: 12px;
+  color: var(--wb-ink-3);
+}
+
+.wb-divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--wb-line);
+}
+
+.wb-empty {
+  padding: var(--wb-s8) var(--wb-s4);
+  text-align: center;
+  color: var(--wb-ink-3);
+  font-size: 13px;
+  border: 1px dashed var(--wb-line-strong);
+  border-radius: var(--wb-radius);
+}
+
+.wb-error {
+  padding: var(--wb-s3) var(--wb-s4);
+  color: var(--wb-danger);
+  background: var(--wb-danger-soft);
+  border-left: 3px solid var(--wb-danger);
+  font-size: 13px;
+}
+
+/* 骨架屏：与表格/卡片结构对齐 */
+.wb-skeleton {
+  background: linear-gradient(90deg, var(--wb-bg-soft) 25%, var(--wb-surface) 37%, var(--wb-bg-soft) 63%);
+  background-size: 400% 100%;
+  animation: wb-shimmer 1.4s ease-in-out infinite;
+  border-radius: var(--wb-radius);
+}
+
+@keyframes wb-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+@keyframes wb-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.wb-enter { animation: wb-fade-up 260ms var(--wb-ease) both; }
+
+/* Element Plus 组件收敛（颜色一律取自主题 token） */
+.el-card { border-color: var(--wb-line); border-radius: var(--wb-radius-lg); box-shadow: none; }
+.el-table th.el-table__cell { background: var(--wb-bg); color: var(--wb-ink-2); font-weight: 600; }
+.el-table .cell { font-size: 13px; }
+.el-dialog { border-radius: var(--wb-radius-lg); }
+.el-drawer__header { margin-bottom: 0; padding-bottom: var(--wb-s4); border-bottom: 1px solid var(--wb-line); }
+.el-aside .el-menu-item.is-active { background: var(--wb-brand-tint-strong) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -1,0 +1,106 @@
+# 本地/测试环境一键起全栈
+#
+# 说明：
+#   1. Nacos 用 standalone 模式，仅适合开发；生产必须 3 副本集群 + 外部 MySQL
+#   2. 达梦与 GBase 不在本 compose 内 —— 它们是已有的外部实例，
+#      通过 host.docker.internal 或宿主机 IP 访问，不要试图容器化（License 与性能都不合适）
+#   3. 各业务服务当前只有骨架，占位注释保留，P1 之后逐个放开
+
+services:
+  nacos:
+    image: nacos/nacos-server:v2.2.3
+    container_name: report-nacos
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      NACOS_AUTH_ENABLE: "true"
+      NACOS_AUTH_TOKEN: "U2VjcmV0S2V5MDEyMzQ1Njc4OTBTZWNyZXRLZXkwMTIzNDU2Nzg5MA=="
+      NACOS_AUTH_IDENTITY_KEY: reportIdentity
+      NACOS_AUTH_IDENTITY_VALUE: reportIdentityValue
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+      - "9849:9849"
+    volumes:
+      - nacos-data:/home/nacos/data
+      - nacos-logs:/home/nacos/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8848/nacos/v1/console/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+
+  # ---------- 网关（P1 放开）----------
+  # report-gateway:
+  #   build:
+  #     context: ..
+  #     dockerfile: report-gateway/Dockerfile
+  #     args: { MODULE: report-gateway }
+  #   environment:
+  #     NACOS_ADDR: nacos:8848
+  #     JAVA_OPTS: "-Xms256m -Xmx512m"
+  #   ports: ["8080:8080"]
+  #   depends_on: { nacos: { condition: service_healthy } }
+
+  # ---------- 系统管理（P1）----------
+  # report-sys:
+  #   build: { context: .., dockerfile: report-sys/Dockerfile, args: { MODULE: report-sys } }
+  #   environment:
+  #     NACOS_ADDR: nacos:8848
+  #     DM_URL: jdbc:dm://host.docker.internal:5236/RS_SYS
+  #     DM_USER: RS_SYS
+  #     DM_PASSWORD: ${RS_SYS_PASSWORD}
+  #     JAVA_OPTS: "-Xms512m -Xmx1024m"
+  #   ports: ["8811:8080"]
+  #   depends_on: { nacos: { condition: service_healthy } }
+
+  # ---------- 元数据（P3）----------
+  # report-meta:
+  #   build: { context: .., dockerfile: report-meta/Dockerfile, args: { MODULE: report-meta } }
+  #   environment:
+  #     NACOS_ADDR: nacos:8848
+  #     DM_URL: jdbc:dm://host.docker.internal:5236/RS_META
+  #     DM_USER: RS_META
+  #     DM_PASSWORD: ${RS_META_PASSWORD}
+  #   ports: ["8812:8080"]
+
+  # ---------- 报表/校验/调度（P4，最大风险）----------
+  # report-data:
+  #   build: { context: .., dockerfile: report-data/Dockerfile, args: { MODULE: report-data } }
+  #   environment:
+  #     NACOS_ADDR: nacos:8848
+  #     DM_URL: jdbc:dm://host.docker.internal:5236/RS_DATA
+  #     DM_USER: RS_DATA
+  #     DM_PASSWORD: ${RS_DATA_PASSWORD}
+  #     GBASE_URL: jdbc:gbase://10.0.0.128:5258/vc1.dev_db
+  #     GBASE_USER: ${GBASE_USER}
+  #     GBASE_PASSWORD: ${GBASE_PASSWORD}
+  #   ports: ["8813:8080"]
+
+  # ---------- 审批流（P5）----------
+  # report-wf:
+  #   build: { context: .., dockerfile: report-wf/Dockerfile, args: { MODULE: report-wf } }
+  #   environment:
+  #     NACOS_ADDR: nacos:8848
+  #     DM_URL: jdbc:dm://host.docker.internal:5236/RS_WF
+  #     DM_USER: RS_WF
+  #     DM_PASSWORD: ${RS_WF_PASSWORD}
+  #   ports: ["8814:8080"]
+
+  # ---------- 门户（P6）----------
+  # report-portal:
+  #   build: { context: .., dockerfile: report-portal/Dockerfile, args: { MODULE: report-portal } }
+  #   environment:
+  #     NACOS_ADDR: nacos:8848
+  #     DM_URL: jdbc:dm://host.docker.internal:5236/RS_PORTAL
+  #     DM_USER: RS_PORTAL
+  #     DM_PASSWORD: ${RS_PORTAL_PASSWORD}
+  #   ports: ["8815:8080"]
+
+volumes:
+  nacos-data:
+  nacos-logs:

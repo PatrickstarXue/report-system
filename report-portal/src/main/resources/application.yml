@@ -1,0 +1,23 @@
+# 本地仅保留引导配置；业务配置见 Nacos: report-common.yml + report-portal.yml
+server:
+  port: 8814
+
+spring:
+  application:
+    name: report-portal
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USER:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        fail-fast: ${NACOS_FAIL_FAST:false}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USER:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        file-extension: yml
+  config:
+    import:
+      - optional:nacos:report-common.yml
+      - optional:nacos:report-portal.yml

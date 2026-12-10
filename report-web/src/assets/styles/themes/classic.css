@@ -1,0 +1,89 @@
+/*
+ * Classic 主题（默认）：深蓝政务风，专业克制、数据优先。
+ * 结构化 token 之外，另提供侧栏/遮罩等主题专属变量。
+ */
+:root,
+[data-theme="classic"] {
+  color-scheme: light;
+
+  /* 品牌：唯一强调色 */
+  --wb-brand: #1e3c72;
+  --wb-brand-strong: #18305b;
+  --wb-brand-soft: #eef2f8;
+  --wb-brand-line: #cfdaea;
+  --wb-on-brand: #c8d6e5;
+  --wb-on-brand-strong: #ffffff;
+
+  /* 侧栏：深色底，浅色文字 */
+  --wb-side-bg: var(--wb-brand);
+  --wb-side-text: #c8d6e5;
+  --wb-side-text-strong: #ffffff;
+  --wb-side-tint: rgba(255, 255, 255, .08);
+  --wb-side-tint-strong: rgba(255, 255, 255, .16);
+  --wb-side-border: transparent;
+  --wb-side-mark-bg: rgba(255, 255, 255, .10);
+  --wb-side-mark-border: rgba(255, 255, 255, .18);
+  --wb-side-mark-ink: #ffffff;
+
+  /* 兼容旧命名 */
+  --wb-brand-tint: var(--wb-side-tint);
+  --wb-brand-tint-strong: var(--wb-side-tint-strong);
+
+  /* 中性：带极淡蓝调，避免纯灰 */
+  --wb-bg: #f4f6f9;
+  --wb-bg-soft: #eceff4;
+  --wb-surface: #ffffff;
+  --wb-surface-solid: #ffffff;
+  --wb-surface-sunken: #e9edf4;
+  --wb-ink: #182338;
+  --wb-ink-2: #4a5568;
+  --wb-ink-3: #7b8798;
+  --wb-ink-4: #aab3c0;
+  --wb-line: #dfe5ee;
+  --wb-line-strong: #cbd4e1;
+
+  /* 语义色 */
+  --wb-success: #2f7d5b;
+  --wb-warn: #b26a2b;
+  --wb-danger: #b34040;
+  --wb-success-soft: #eaf4ef;
+  --wb-warn-soft: #fbf1e7;
+  --wb-danger-soft: #fbeded;
+
+  /* 遮罩 */
+  --wb-scrim: rgba(24, 35, 56, .28);
+
+  /* 圆角与动效 */
+  --wb-radius: 4px;
+  --wb-radius-lg: 6px;
+  --wb-ease: cubic-bezier(.16, 1, .3, 1);
+  --wb-dur: 180ms;
+
+  /* Element Plus 主题对齐 */
+  --el-color-primary: #1e3c72;
+  --el-color-primary-light-3: #62769c;
+  --el-color-primary-light-5: #8f9db8;
+  --el-color-primary-light-7: #bbc4d5;
+  --el-color-primary-light-8: #d2d8e2;
+  --el-color-primary-light-9: #e8ebef;
+  --el-color-primary-dark-2: #18305b;
+  --el-color-success: #2f7d5b;
+  --el-color-warning: #b26a2b;
+  --el-color-danger: #b34040;
+  --el-color-info: #7b8798;
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 3px;
+  --el-border-color: #dfe5ee;
+  --el-border-color-light: #e9edf3;
+  --el-border-color-lighter: #f0f3f7;
+  --el-text-color-primary: #182338;
+  --el-text-color-regular: #4a5568;
+  --el-text-color-secondary: #7b8798;
+  --el-text-color-placeholder: #aab3c0;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f4f6f9;
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: #f7f9fc;
+  --el-fill-color-lighter: #fafbfd;
+  --el-box-shadow-light: 0 1px 2px rgba(24, 35, 56, .06);
+}

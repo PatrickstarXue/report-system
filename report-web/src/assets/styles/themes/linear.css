@@ -1,0 +1,143 @@
+/*
+ * Linear 主题：中性克制的极简风。
+ * 关键特征：近黑主色 + 中性灰阶、1px 极细边框与内阴影、浅色侧栏、
+ * 紧凑行高、克制的微动效（无位移弹跳，仅透明度与颜色过渡）。
+ */
+[data-theme="linear"] {
+  color-scheme: light;
+
+  /* 品牌：近黑主色，几乎无色相 */
+  --wb-brand: #16181d;
+  --wb-brand-strong: #0d0f13;
+  --wb-brand-soft: #f3f4f6;
+  --wb-brand-line: #dfe1e6;
+  --wb-on-brand: #6b7280;
+  --wb-on-brand-strong: #16181d;
+
+  /* 侧栏：浅色底 + 极细分隔线 */
+  --wb-side-bg: #fafafa;
+  --wb-side-text: #52525b;
+  --wb-side-text-strong: #16181d;
+  --wb-side-tint: rgba(22, 24, 29, .05);
+  --wb-side-tint-strong: #eef0f3;
+  --wb-side-border: #ebebee;
+  --wb-side-mark-bg: #16181d;
+  --wb-side-mark-border: transparent;
+  --wb-side-mark-ink: #ffffff;
+
+  --wb-brand-tint: var(--wb-side-tint);
+  --wb-brand-tint-strong: var(--wb-side-tint-strong);
+
+  /* 中性灰阶：几乎无蓝调 */
+  --wb-bg: #ffffff;
+  --wb-bg-soft: #f7f7f8;
+  --wb-surface: #ffffff;
+  --wb-surface-sunken: #fafafa;
+  --wb-ink: #16181d;
+  --wb-ink-2: #3f4249;
+  --wb-ink-3: #6b7280;
+  --wb-ink-4: #9ca3af;
+  --wb-line: #ebebee;
+  --wb-line-strong: #d9dade;
+
+  /* 语义色：低饱和，接近 Linear 的标签色 */
+  --wb-success: #2c7a5b;
+  --wb-warn: #9a6b1f;
+  --wb-danger: #b3352f;
+  --wb-success-soft: #f0f7f3;
+  --wb-warn-soft: #fbf6ec;
+  --wb-danger-soft: #fbf1f0;
+
+  /* 遮罩更轻，配合细边框的层次感 */
+  --wb-scrim: rgba(16, 17, 20, .22);
+
+  /* 圆角与动效：稍大圆角、更快更短的过渡 */
+  --wb-radius: 5px;
+  --wb-radius-lg: 8px;
+  --wb-shadow: 0 1px 0 rgba(16, 17, 20, .04), 0 1px 2px rgba(16, 17, 20, .04);
+  --wb-shadow-lift: 0 12px 32px -12px rgba(16, 17, 20, .18), 0 1px 0 rgba(16, 17, 20, .04);
+  --wb-ease: cubic-bezier(.2, .8, .2, 1);
+  --wb-dur: 140ms;
+
+  /* 更紧凑的节奏 */
+  --wb-row-h: 38px;
+  --wb-control-h: 30px;
+  --wb-card-pad: 14px;
+
+  /* Element Plus 对齐 */
+  --el-color-primary: #16181d;
+  --el-color-primary-light-3: #4a4d55;
+  --el-color-primary-light-5: #7c7f87;
+  --el-color-primary-light-7: #b0b2b8;
+  --el-color-primary-light-8: #cbccd1;
+  --el-color-primary-light-9: #f0f1f3;
+  --el-color-primary-dark-2: #0d0f13;
+  --el-color-success: #2c7a5b;
+  --el-color-warning: #9a6b1f;
+  --el-color-danger: #b3352f;
+  --el-color-info: #6b7280;
+  --el-border-radius-base: 5px;
+  --el-border-radius-small: 4px;
+  --el-border-color: #ebebee;
+  --el-border-color-light: #f0f0f2;
+  --el-border-color-lighter: #f5f5f6;
+  --el-text-color-primary: #16181d;
+  --el-text-color-regular: #3f4249;
+  --el-text-color-secondary: #6b7280;
+  --el-text-color-placeholder: #9ca3af;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #ffffff;
+  --el-fill-color: #f5f5f6;
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: #fafafa;
+  --el-fill-color-lighter: #fcfcfd;
+  --el-box-shadow-light: 0 1px 2px rgba(16, 17, 20, .06);
+}
+
+/* 浅色侧栏下的组件细节收敛 */
+[data-theme="linear"] .el-menu-item,
+[data-theme="linear"] .el-sub-menu__title {
+  font-weight: 500;
+  /* el-menu 的 hover/子级色由内联变量控制，这里是最后兜底 */
+  --el-menu-hover-bg-color: var(--wb-side-tint);
+  --el-menu-hover-text-color: var(--wb-side-text-strong);
+}
+[data-theme="linear"] .el-menu--inline {
+  background: transparent !important;
+}
+[data-theme="linear"] .el-sub-menu .el-menu-item {
+  font-weight: 400;
+}
+[data-theme="linear"] .el-table {
+  --el-table-border-color: var(--wb-line);
+  --el-table-row-hover-bg-color: var(--wb-bg-soft);
+}
+[data-theme="linear"] .el-table th.el-table__cell {
+  background: transparent;
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+[data-theme="linear"] .el-input__wrapper,
+[data-theme="linear"] .el-textarea__inner {
+  background: var(--wb-surface);
+  box-shadow: 0 0 0 1px var(--wb-line) inset;
+}
+[data-theme="linear"] .el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--wb-line-strong) inset;
+}
+[data-theme="linear"] .el-button:not(.is-text):not(.is-link) {
+  font-weight: 500;
+}
+[data-theme="linear"] .el-button--primary {
+  box-shadow: 0 1px 1px rgba(16, 17, 20, .06);
+}
+[data-theme="linear"] .el-tag {
+  border-radius: 4px;
+  font-weight: 500;
+}
+[data-theme="linear"] .el-card,
+[data-theme="linear"] .el-dialog {
+  box-shadow: var(--wb-shadow);
+}

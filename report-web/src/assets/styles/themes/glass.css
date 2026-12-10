@@ -1,0 +1,534 @@
+/*
+ * Apple 风格玻璃拟态主题（glass）
+ * 依据 Apple HIG：Materials / Liquid Glass（2025）、Color、Dark Mode、Accessibility，
+ * 以及跨平台落地建议（backdrop blur 20–40px、fill 60–80%、saturate 1.2–1.5、35% 调光层）。
+ *
+ * 两条铁律（Liquid Glass · 图层纪律）：
+ *   1. 玻璃只属于「功能层」——侧栏、顶栏、弹层、悬停浮起的控件；
+ *   2. 「内容层」——卡片、表格、表单容器——用不透明或近不透明表面承载正文。
+ *      把磨砂铺满卡片会让层级混乱、正文对比度下降，这是最常被做错的一点。
+ *
+ * 三态可访问性：prefers-contrast: more / prefers-reduced-transparency / prefers-reduced-motion
+ * 均有对应降级（实色、加粗描边、去动效）。
+ */
+:root,
+[data-theme="glass"] {
+  color-scheme: light;
+  /* Liquid Glass 参数：regular 变体 */
+  --wb-glass-blur: 28px;
+  --wb-glass-blur-sm: 20px;
+  --wb-glass-sat: 1.4;
+  --wb-glass-dim: rgba(0, 0, 0, .35);
+}
+
+/* ============ 浅色 ============ */
+[data-theme="glass"][data-tone="light"] {
+  /* 主色：系统蓝，只用于主操作、选中态与状态指示 */
+  --wb-brand: #0a64d6;
+  --wb-brand-strong: #084eaa;
+  --wb-brand-soft: rgba(10, 100, 214, .10);
+  --wb-brand-line: rgba(10, 100, 214, .28);
+  --wb-on-brand: #5b6675;
+  --wb-on-brand-strong: #0b1220;
+
+  /* 中性：内容层贴近白、层级靠"提亮"而非描边 */
+  --wb-bg: #eef1f6;
+  --wb-bg-soft: #e7ebf2;
+  --wb-surface: #ffffff;                     /* 内容层：不透明 */
+  --wb-surface-solid: #ffffff;
+  --wb-surface-sunken: rgba(16, 24, 40, .045); /* 控件底、日历格、斑马行 */
+  --wb-surface-raised: rgba(255, 255, 255, .74); /* 功能层玻璃底，落在 Apple 建议的 60–80% 填充区间 */
+  --wb-ink: #10151d;                         /* 对白 16.9:1 */
+  --wb-ink-2: #39424f;                       /* 对白 9.9:1 */
+  --wb-ink-3: #59626f;                       /* 对白 6.3:1 */
+  --wb-ink-4: #808a97;                       /* 仅用于占位/禁用，≥3:1 */
+  --wb-line: rgba(16, 24, 40, .12);
+  --wb-line-strong: rgba(16, 24, 40, .22);
+
+  /* 语义色：苹果系统色（light），正文用小字，全部按 ≥5:1 校准 */
+  --wb-success: #15703c;
+  --wb-warn: #8a5a06;
+  --wb-danger: #b81f1a;
+  --wb-success-soft: #e9f4ee;
+  --wb-warn-soft: #f7f0e3;
+  --wb-danger-soft: #fbeceb;
+
+  /* 功能层：侧栏 / 顶栏（玻璃） */
+  --wb-side-bg: var(--wb-surface-raised);
+  --wb-side-text: #4a5563;
+  --wb-side-text-strong: #10151d;
+  --wb-side-tint: rgba(16, 24, 40, .055);
+  --wb-side-tint-strong: rgba(10, 100, 214, .12);
+  --wb-side-border: rgba(16, 24, 40, .10);
+  --wb-side-mark-bg: #0a64d6;
+  --wb-side-mark-border: transparent;
+  --wb-side-mark-ink: #ffffff;
+
+  --wb-brand-tint: var(--wb-side-tint);
+  --wb-brand-tint-strong: var(--wb-side-tint-strong);
+
+  --wb-scrim: rgba(16, 24, 40, .28);
+  /* 内容层阴影：克制的一层；功能层才有更深的浮起 */
+  --wb-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  --wb-shadow-lift: 0 10px 30px -12px rgba(16, 24, 40, .28), 0 1px 2px rgba(16, 24, 40, .08);
+  --wb-glass-ring: 0 0 0 1px rgba(255, 255, 255, .55) inset;
+  --wb-scroll-edge: rgba(238, 241, 246, .96);
+
+  /* 背景：极淡多点彩晕，供功能层磨砂取样，不抢内容 */
+  --wb-glass-bg:
+    radial-gradient(760px 460px at 2% -6%, rgba(10, 100, 214, .30), transparent 62%),
+    radial-gradient(680px 440px at 34% 18%, rgba(140, 92, 255, .20), transparent 60%),
+    radial-gradient(720px 520px at 62% 106%, rgba(0, 170, 180, .18), transparent 60%),
+    radial-gradient(600px 400px at 96% 4%, rgba(10, 100, 214, .14), transparent 58%),
+    linear-gradient(180deg, #f1f4f9 0%, #eceff5 100%);
+
+  --wb-radius: 8px;
+  --wb-radius-lg: 12px;
+  --wb-ease: cubic-bezier(.2, .8, .2, 1);
+  --wb-dur: 200ms;
+  --wb-row-h: 44px;   /* 桌面命中区 ≥28，行高留舒适 */
+  --wb-control-h: 32px;
+  --wb-card-pad: 18px;
+
+  --el-color-primary: #0a64d6;
+  --el-color-primary-light-3: #4a92e6;
+  --el-color-primary-light-5: #84b6ee;
+  --el-color-primary-light-7: #b8d4f4;
+  --el-color-primary-light-8: #d2e3f8;
+  --el-color-primary-light-9: #e8f0fb;
+  --el-color-primary-dark-2: #084eaa;
+  --el-color-success: #15703c;
+  --el-color-warning: #8a5a06;
+  --el-color-danger: #b81f1a;
+  --el-color-info: #59626f;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-color: rgba(16, 24, 40, .14);
+  --el-border-color-light: rgba(16, 24, 40, .10);
+  --el-border-color-lighter: rgba(16, 24, 40, .07);
+  --el-text-color-primary: #10151d;
+  --el-text-color-regular: #39424f;
+  --el-text-color-secondary: #59626f;
+  --el-text-color-placeholder: #808a97;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: transparent;
+  --el-bg-color-overlay: rgba(252, 253, 255, .92);
+  --el-mask-color: rgba(16, 24, 40, .28);
+  --el-fill-color: rgba(16, 24, 40, .06);
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: rgba(16, 24, 40, .035);
+  --el-fill-color-lighter: rgba(16, 24, 40, .02);
+  --el-box-shadow: var(--wb-shadow-lift);
+  --el-box-shadow-light: 0 6px 20px -10px rgba(16, 24, 40, .22);
+  --el-box-shadow-lighter: 0 1px 2px rgba(16, 24, 40, .06);
+}
+
+/* ============ 深色 ============ */
+[data-theme="glass"][data-tone="dark"] {
+  color-scheme: dark;
+  --wb-brand: #58a6ff;
+  --wb-brand-strong: #8dc2ff;
+  --wb-brand-soft: rgba(88, 166, 255, .16);
+  --wb-brand-line: rgba(141, 194, 255, .32);
+  --wb-on-brand: #a7b2c2;
+  --wb-on-brand-strong: #f4f7fb;
+
+  /* dark：内容层 elev 用亮一档的实色，压住背景彩晕 */
+  --wb-bg: #0c1017;
+  --wb-bg-soft: #11161e;
+  --wb-surface: #171d27;
+  --wb-surface-solid: #171d27;
+  --wb-surface-sunken: rgba(255, 255, 255, .06);
+  --wb-surface-raised: rgba(22, 28, 38, .72);
+  --wb-ink: #f4f7fb;                          /* 对 #171d27 约 15.6:1 */
+  --wb-ink-2: #ccd3dd;                        /* 约 10.4:1 */
+  --wb-ink-3: #9aa4b2;                        /* 约 6.4:1 */
+  --wb-ink-4: #737e8c;
+  --wb-line: rgba(255, 255, 255, .12);
+  --wb-line-strong: rgba(255, 255, 255, .22);
+
+  --wb-success: #3ddc84;
+  --wb-warn: #ffc86b;
+  --wb-danger: #ff7a72;
+  --wb-success-soft: rgba(61, 220, 132, .16);
+  --wb-warn-soft: rgba(255, 200, 107, .16);
+  --wb-danger-soft: rgba(255, 122, 114, .16);
+
+  --wb-side-bg: var(--wb-surface-raised);
+  --wb-side-text: #a7b2c2;
+  --wb-side-text-strong: #ffffff;
+  --wb-side-tint: rgba(255, 255, 255, .07);
+  --wb-side-tint-strong: rgba(88, 166, 255, .18);
+  --wb-side-border: rgba(255, 255, 255, .09);
+  --wb-side-mark-bg: #58a6ff;
+  --wb-side-mark-border: transparent;
+  --wb-side-mark-ink: #04101f;
+
+  --wb-brand-tint: var(--wb-side-tint);
+  --wb-brand-tint-strong: var(--wb-side-tint-strong);
+
+  --wb-scrim: rgba(3, 6, 12, .58);
+  --wb-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  --wb-shadow-lift: 0 14px 40px -16px rgba(0, 0, 0, .75), 0 1px 2px rgba(0, 0, 0, .4);
+  --wb-glass-ring: 0 0 0 1px rgba(255, 255, 255, .09) inset;
+  --wb-scroll-edge: rgba(12, 16, 23, .96);
+
+  --wb-glass-bg:
+    radial-gradient(760px 460px at 4% -8%, rgba(10, 100, 214, .22), transparent 60%),
+    radial-gradient(640px 420px at 98% 0%, rgba(140, 92, 255, .16), transparent 58%),
+    radial-gradient(720px 520px at 62% 106%, rgba(0, 170, 180, .13), transparent 60%),
+    linear-gradient(180deg, #0c1017 0%, #090c12 100%);
+
+  --el-color-primary: #58a6ff;
+  --el-color-primary-light-3: #78b6ff;
+  --el-color-primary-light-5: #9ac8ff;
+  --el-color-primary-light-7: #33608f;
+  --el-color-primary-light-8: #223f5d;
+  --el-color-primary-light-9: #15263a;
+  --el-color-primary-dark-2: #8dc2ff;
+  --el-color-success: #3ddc84;
+  --el-color-warning: #ffc86b;
+  --el-color-danger: #ff7a72;
+  --el-color-info: #9aa4b2;
+  --el-border-color: rgba(255, 255, 255, .15);
+  --el-border-color-light: rgba(255, 255, 255, .11);
+  --el-border-color-lighter: rgba(255, 255, 255, .08);
+  --el-text-color-primary: #f4f7fb;
+  --el-text-color-regular: #ccd3dd;
+  --el-text-color-secondary: #9aa4b2;
+  --el-text-color-placeholder: #737e8c;
+  --el-bg-color: #171d27;
+  --el-bg-color-page: transparent;
+  --el-bg-color-overlay: rgba(24, 30, 41, .94);
+  --el-mask-color: rgba(3, 6, 12, .58);
+  --el-fill-color: rgba(255, 255, 255, .08);
+  --el-fill-color-blank: #171d27;
+  --el-fill-color-light: rgba(255, 255, 255, .05);
+  --el-fill-color-lighter: rgba(255, 255, 255, .03);
+  --el-box-shadow: var(--wb-shadow-lift);
+  --el-box-shadow-light: 0 8px 22px -12px rgba(0, 0, 0, .6);
+  --el-box-shadow-lighter: 0 1px 2px rgba(0, 0, 0, .4);
+}
+
+/* ============ 背景层 ============ */
+/* 背景图由 tokens.css 统一挂到 body / #app 上（读 --wb-glass-bg），这里只保证布局容器不遮挡。
+   背景随内容滚动而不是 fixed：玻璃的价值在于让底下的真实内容透上来（HIG liquid-glass
+   "extend content beneath the sidebar"），钉死的渐变透出来只是装饰。 */
+[data-theme="glass"] {
+  --wb-glass-bg-attach: scroll;
+}
+[data-theme="glass"] body,
+[data-theme="glass"] #app {
+  background-color: var(--wb-bg);
+  transition: background-color var(--wb-dur) var(--wb-ease);
+}
+/* 跟随系统且系统为深色时，把整套深色语义变量套到 :root 级，
+   这样弹出层、body 等挂在 body 下的节点也能拿到正确的深色值 */
+@media (prefers-color-scheme: dark) {
+  [data-theme="glass"][data-tone="auto"] {
+    color-scheme: dark;
+  }
+}
+/* 同理：跟随系统且系统为浅色时，明确落回浅色 */
+@media (prefers-color-scheme: light) {
+  [data-theme="glass"][data-tone="auto"] {
+    color-scheme: light;
+  }
+}
+/* auto 档位下明暗切换由 data-tone 的具体值驱动：JS 会把 auto 解析成 light/dark 写回
+   （utils/theme.js 的 paint/同步逻辑），因此这里只需处理首次渲染的兜底 */
+[data-theme="glass"] .layout,
+[data-theme="glass"] .el-main { background: transparent; }
+/* el-main 的底色会把 body 背景层盖住（app 有独立背景），这里显式透传 */
+[data-theme="glass"] .main { background: transparent !important; }
+[data-theme="glass"] .el-container { background: transparent; }
+
+/* ============ 功能层：只在这里用玻璃 ============ */
+/* 命中区：HIG 桌面下限 28×28，玻璃再薄也不能把控件压小 */
+[data-theme="glass"] .el-aside,
+[data-theme="glass"] .el-header {
+  background: var(--wb-side-bg) !important;
+  -webkit-backdrop-filter: blur(var(--wb-glass-blur)) saturate(var(--wb-glass-sat));
+  backdrop-filter: blur(var(--wb-glass-blur)) saturate(var(--wb-glass-sat));
+  /* 发丝高光边：玻璃的"边"是它区别于半透明色块的关键，
+     liquid-glass.md › Cross-platform translation 的 hairline highlight */
+  box-shadow: var(--wb-glass-ring), inset 0 -1px 0 var(--wb-line);
+}
+[data-theme="glass"] .el-aside { border-right: 1px solid var(--wb-side-border); }
+/* 顶栏加入功能层：组件里写的实色底会被这里覆盖（不要用实色垫在控件下面，layout.md › Visual hierarchy） */
+[data-theme="glass"] .el-header {
+  border-bottom: 1px solid var(--wb-line) !important;
+}
+/* 滚动边缘效果：内容滚到顶栏下沿时先淡出再消失，而不是撞在一条硬边线上。
+   用 mask 做内容淡出，而不是再叠一层渐变底色——后者就是 HIG 明确不建议的
+   "semi-opaque background color beneath controls"（layout.md › Visual hierarchy）。 */
+@supports (mask-image: linear-gradient(#000, transparent)) {
+  [data-theme="glass"] .main {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px);
+    mask-image: linear-gradient(180deg, transparent 0, #000 14px);
+  }
+}
+
+/* 菜单：玻璃层上的文字保持单色，主色只给选中项指示 */
+[data-theme="glass"] .el-menu {
+  background: transparent !important;
+  --el-menu-bg-color: transparent;
+  --el-menu-hover-bg-color: var(--wb-side-tint);
+  --el-menu-hover-text-color: var(--wb-side-text-strong);
+}
+[data-theme="glass"] .el-menu-item,
+[data-theme="glass"] .el-sub-menu__title {
+  border-radius: 8px;
+  font-weight: 500;
+}
+[data-theme="glass"] .el-sub-menu.is-active > .el-sub-menu__title,
+[data-theme="glass"] .el-menu-item:hover { color: var(--wb-side-text-strong); }
+[data-theme="glass"] .el-menu-item.is-active {
+  color: var(--wb-side-text-strong);
+  background: var(--wb-side-tint-strong) !important;
+  font-weight: 600;
+}
+/* 选中态左侧色点：用颜色也用人能感知的形状，不单靠色差 */
+[data-theme="glass"] .el-menu-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--wb-brand);
+}
+
+/* ============ 内容层：近不透明表面，不做玻璃 ============ */
+/* 注意：不要用 .wb-panel 与 .panel 混写，.panel 是驾驶舱等页面的自有类 */
+[data-theme="glass"] .el-card {
+  background: var(--wb-surface) !important;
+  border: 1px solid var(--wb-line) !important;
+  border-radius: var(--wb-radius-lg);
+  box-shadow: var(--wb-shadow);
+}
+[data-theme="glass"] .el-card__header {
+  background: transparent;
+  border-bottom: 1px solid var(--wb-line);
+  padding: 14px 18px;
+}
+[data-theme="glass"] .el-card__body { padding: var(--wb-card-pad); }
+
+/* ============ 表格：内容层，行底色与斑马纹用 sunken ============ */
+[data-theme="glass"] .el-table,
+[data-theme="glass"] .el-table tr,
+[data-theme="glass"] .el-table__inner-wrapper,
+[data-theme="glass"] .el-table thead th.el-table__cell,
+[data-theme="glass"] .el-table tbody td.el-table__cell,
+[data-theme="glass"] .el-table__body-wrapper,
+[data-theme="glass"] .el-table__header-wrapper {
+  background-color: transparent !important;
+}
+[data-theme="glass"] .el-table thead th.el-table__cell {
+  color: var(--wb-ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  border-bottom: 1px solid var(--wb-line-strong) !important;
+}
+[data-theme="glass"] .el-table td.el-table__cell { border-bottom: 1px solid var(--wb-line) !important; }
+[data-theme="glass"] .el-table tbody tr:hover > td.el-table__cell { background-color: var(--wb-surface-sunken) !important; }
+[data-theme="glass"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background-color: var(--wb-surface-sunken) !important;
+}
+[data-theme="glass"][data-tone="dark"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background-color: rgba(255, 255, 255, .025) !important;
+}
+[data-theme="glass"] .el-table--border,
+[data-theme="glass"] .el-table--border .el-table__cell { border-color: var(--wb-line) !important; }
+[data-theme="glass"] .el-table__empty-block { background: transparent; }
+/* 固定列必须不透明，否则会透出滚动内容 */
+[data-theme="glass"] .el-table-fixed-column--left,
+[data-theme="glass"] .el-table-fixed-column--right,
+[data-theme="glass"] .el-table__fixed,
+[data-theme="glass"] .el-table__fixed-right { background-color: var(--wb-surface-solid) !important; }
+
+/* ============ 控件：静默为内容层，交互时才浮起 ============ */
+[data-theme="glass"] .el-input__wrapper,
+[data-theme="glass"] .el-textarea__inner,
+[data-theme="glass"] .el-select__wrapper {
+  background: var(--wb-surface-sunken);
+  box-shadow: 0 0 0 1px var(--wb-line) inset;
+  border-radius: 8px;
+}
+[data-theme="glass"] .el-input__wrapper:hover,
+[data-theme="glass"] .el-select__wrapper:hover { box-shadow: 0 0 0 1px var(--wb-line-strong) inset; }
+[data-theme="glass"] .el-input__wrapper.is-focus,
+[data-theme="glass"] .el-textarea__inner:focus,
+[data-theme="glass"] .el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px var(--wb-brand) inset, 0 0 0 3px var(--wb-brand-soft);
+}
+[data-theme="glass"] .el-button { border-radius: 8px; min-height: var(--wb-control-h); }
+[data-theme="glass"] .el-button--default {
+  background: var(--wb-surface);
+  border-color: var(--wb-line);
+}
+[data-theme="glass"] .el-button--default:hover {
+  border-color: var(--wb-line-strong);
+  background: var(--wb-surface);
+}
+/* 主色预算：每屏只应有 1–2 个主色按钮 */
+[data-theme="glass"] .el-button--primary:not(.is-text):not(.is-link) {
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .18);
+}
+[data-theme="glass"] .el-tag { border-radius: 999px; padding: 0 10px; font-weight: 500; }
+[data-theme="glass"] .el-tag--info {
+  background: var(--wb-surface-sunken);
+  border-color: var(--wb-line);
+  color: var(--wb-ink-2);
+}
+[data-theme="glass"] .el-tag--success { background: var(--wb-success-soft); color: var(--wb-success); border-color: transparent; }
+[data-theme="glass"] .el-tag--warning { background: var(--wb-warn-soft); color: var(--wb-warn); border-color: transparent; }
+[data-theme="glass"] .el-tag--danger { background: var(--wb-danger-soft); color: var(--wb-danger); border-color: transparent; }
+[data-theme="glass"] .el-tag--primary { background: var(--wb-brand-soft); color: var(--wb-brand-strong); border-color: transparent; }
+[data-theme="glass"][data-tone="dark"] .el-tag--success { color: #7ce6a6; }
+[data-theme="glass"][data-tone="dark"] .el-tag--warning { color: #ffd07f; }
+[data-theme="glass"][data-tone="dark"] .el-tag--danger { color: #ffa39e; }
+[data-theme="glass"][data-tone="dark"] .el-tag--primary { color: #a7cbff; }
+
+/* ============ 功能层：弹层（regular 玻璃 + 35% 调光替身靠 blur 与不透明度）============ */
+/* 内部条目背后是弹层自己的玻璃，只叠加很薄的 sunken，避免"玻璃上再糊一层灰" */
+[data-theme="glass"] .theme-card,
+[data-theme="glass"] .tone-item { background: transparent; }
+[data-theme="glass"] .el-dialog,
+[data-theme="glass"] .el-drawer,
+[data-theme="glass"] .el-message-box,
+[data-theme="glass"] .el-popper.is-light,
+[data-theme="glass"] .el-dropdown__popper,
+[data-theme="glass"] .el-select__popper,
+[data-theme="glass"] .el-picker__popper {
+  background: var(--el-bg-color-overlay) !important;
+  -webkit-backdrop-filter: blur(var(--wb-glass-blur)) saturate(var(--wb-glass-sat));
+  backdrop-filter: blur(var(--wb-glass-blur)) saturate(var(--wb-glass-sat));
+  border: 1px solid var(--wb-line) !important;
+  border-radius: var(--wb-radius-lg);
+  box-shadow: var(--wb-glass-ring), var(--wb-shadow-lift);
+}
+[data-theme="glass"] .el-dialog__header,
+[data-theme="glass"] .el-drawer__header {
+  border-bottom: 1px solid var(--wb-line);
+  margin-bottom: 0;
+  padding-bottom: 14px;
+}
+[data-theme="glass"] .el-popper__arrow::before {
+  background: var(--el-bg-color-overlay) !important;
+  border-color: var(--wb-line) !important;
+}
+[data-theme="glass"] .el-message,
+[data-theme="glass"] .el-notification {
+  background: var(--el-bg-color-overlay) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(var(--wb-glass-sat));
+  backdrop-filter: blur(18px) saturate(var(--wb-glass-sat));
+  border: 1px solid var(--wb-line) !important;
+  border-radius: 12px;
+  box-shadow: var(--wb-glass-ring), var(--wb-shadow-lift);
+}
+
+/* 分页、页签 */
+[data-theme="glass"] .el-pagination.is-background .el-pager li,
+[data-theme="glass"] .el-pagination.is-background .btn-prev,
+[data-theme="glass"] .el-pagination.is-background .btn-next {
+  background: var(--wb-surface-sunken);
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+[data-theme="glass"] .el-pagination.is-background .el-pager li.is-active {
+  background: var(--wb-brand);
+  color: #fff;
+}
+[data-theme="glass"] .el-tabs__nav-wrap::after { background-color: var(--wb-line); }
+/* 嵌套的输入/筛选条落在内容层上时，sunken 用极浅值，避免出现"卡中卡"的重色块 */
+[data-theme="glass"] .el-card .el-input__wrapper,
+[data-theme="glass"] .el-card .el-select__wrapper,
+[data-theme="glass"] .panel .el-input__wrapper,
+[data-theme="glass"] .panel .el-select__wrapper {
+  background: rgba(16, 24, 40, .035);
+}
+[data-theme="glass"][data-tone="dark"] .el-card .el-input__wrapper,
+[data-theme="glass"][data-tone="dark"] .el-card .el-select__wrapper,
+[data-theme="glass"][data-tone="dark"] .panel .el-input__wrapper,
+[data-theme="glass"][data-tone="dark"] .panel .el-select__wrapper {
+  background: rgba(255, 255, 255, .05);
+}
+
+/* 焦点与命中区：键盘可达，最小 28px 高 */
+[data-theme="glass"] :focus-visible {
+  outline: 2px solid var(--wb-brand);
+  outline-offset: 2px;
+}
+[data-theme="glass"] .el-checkbox__inner,
+[data-theme="glass"] .el-radio__inner { border-radius: 4px; }
+
+/* ============ 可访问性三态 ============ */
+/* 「跟随系统」由 utils/theme.js 解析：读到 auto 时立刻用 prefers-color-scheme 的结果
+   盖写 data-tone，所以这里不需要再写一遍 auto 分支，避免两份深色变量各自漂移。
+   （HIG 不希望应用自造一套外观设置，dark-mode.md › Best practices） */
+/* 1) 降低透明度：全部转实色，保留描边表达层级 */
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="glass"] .el-aside,
+  [data-theme="glass"] .el-header,
+  [data-theme="glass"] .el-dialog,
+  [data-theme="glass"] .el-drawer,
+  [data-theme="glass"] .el-message-box,
+  [data-theme="glass"] .el-popper.is-light,
+  [data-theme="glass"] .el-dropdown__popper,
+  [data-theme="glass"] .el-select__popper,
+  [data-theme="glass"] .el-picker__popper,
+  [data-theme="glass"] .el-message,
+  [data-theme="glass"] .el-notification {
+    background: var(--wb-surface-solid) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    border: 1px solid var(--wb-line-strong) !important;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="glass"] .el-aside,
+  [data-theme="glass"] .el-header,
+  [data-theme="glass"] .el-dialog,
+  [data-theme="glass"] .el-message-box {
+    background: var(--wb-surface-solid) !important;
+  }
+}
+/* 2) 增强对比：加深描边、填充更实、正文与次要文字再提亮 */
+@media (prefers-contrast: more) {
+  [data-theme="glass"] {
+    --wb-ink-3: #40484f;
+    --wb-ink-4: #5b636d;
+    --wb-line: rgba(16, 24, 40, .30);
+    --wb-line-strong: rgba(16, 24, 40, .50);
+    --wb-side-text: #2a323d;
+    --wb-side-border: rgba(16, 24, 40, .28);
+  }
+  [data-theme="glass"][data-tone="dark"] {
+    --wb-ink-3: #c3ccd8;
+    --wb-ink-4: #9aa4b2;
+    --wb-line: rgba(255, 255, 255, .28);
+    --wb-line-strong: rgba(255, 255, 255, .45);
+    --wb-side-text: #d7dee8;
+  }
+  [data-theme="glass"] .el-aside,
+  [data-theme="glass"] .el-header {
+    -webkit-backdrop-filter: blur(var(--wb-glass-blur)) saturate(1.1);
+    backdrop-filter: blur(var(--wb-glass-blur)) saturate(1.1);
+  }
+  [data-theme="glass"] .el-button--default { border-width: 1px; border-color: var(--wb-line-strong); }
+  [data-theme="glass"] .el-table td.el-table__cell { border-bottom-color: var(--wb-line-strong) !important; }
+}
+/* 3) 降低动效：材质不做亮度/形变过渡 */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="glass"] .el-aside,
+  [data-theme="glass"] .el-header,
+  [data-theme="glass"] .el-dialog,
+  [data-theme="glass"] .el-card {
+    transition: none !important;
+  }
+}

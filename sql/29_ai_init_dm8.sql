@@ -1,0 +1,120 @@
+-- ============================================================
+-- AI 能力服务（report-ai）初始化脚本
+-- 库：DM8  REPORT_SYS    schema：RSFITOPR
+-- 说明：AI 服务只写这 6 张表，不修改任何业务表；
+--       提示词表为空时代码使用内置兜底模板，不影响启动。
+-- ============================================================
+
+-- ---------- 1. 提示词模板（改提示词不用重打包） ----------
+CREATE TABLE IF NOT EXISTS SYS_AI_PROMPT (
+    ID             VARCHAR(32)   NOT NULL,
+    SCENE          VARCHAR(64)   NOT NULL,
+    PROMPT_NAME    VARCHAR(200),
+    VERSION        INTEGER       DEFAULT 1,
+    SYSTEM_PROMPT   CLOB,
+    USER_TEMPLATE   CLOB,
+    STATUS         INTEGER       DEFAULT 1,
+    REMARK         VARCHAR(500),
+    CREATE_BY      VARCHAR(32),
+    CREATE_TIME    TIMESTAMP,
+    UPDATE_BY      VARCHAR(32),
+    UPDATE_TIME    TIMESTAMP,
+    DELETED        INTEGER       DEFAULT 0,
+    PRIMARY KEY (ID)
+);
+COMMENT ON TABLE SYS_AI_PROMPT IS 'AI 提示词模板（按场景 + 版本，取 STATUS=1 的最高版本）';
+CREATE INDEX IF NOT EXISTS IDX_AI_PROMPT_SCENE ON SYS_AI_PROMPT (SCENE, STATUS);
+
+-- ---------- 2. 调用审计 ----------
+CREATE TABLE IF NOT EXISTS SYS_AI_AUDIT (
+    ID                 VARCHAR(32)  NOT NULL,
+    SCENE              VARCHAR(64),
+    BIZ_ID             VARCHAR(128),
+    USER_ID            VARCHAR(32),
+    USER_NAME          VARCHAR(100),
+    MODEL_NAME         VARCHAR(100),
+    PROMPT_TOKENS      INTEGER,
+    COMPLETION_TOKENS  INTEGER,
+    LATENCY_MS         BIGINT,
+    STATUS             VARCHAR(20),
+    ERROR_MSG          VARCHAR(500),
+    REQUEST_SUMMARY    VARCHAR(4000),
+    RESPONSE_SUMMARY   VARCHAR(4000),
+    CREATE_TIME        TIMESTAMP,
+    PRIMARY KEY (ID)
+);
+COMMENT ON TABLE SYS_AI_AUDIT IS 'AI 调用审计（默认只存摘要，report.ai.audit.store-content=true 时存全文）';
+CREATE INDEX IF NOT EXISTS IDX_AI_AUDIT_TIME ON SYS_AI_AUDIT (CREATE_TIME);
+CREATE INDEX IF NOT EXISTS IDX_AI_AUDIT_SCENE ON SYS_AI_AUDIT (SCENE, BIZ_ID);
+
+-- ---------- 3. 场景结果缓存（同一业务对象不重复调用模型） ----------
+CREATE TABLE IF NOT EXISTS SYS_AI_INSIGHT (
+    ID           VARCHAR(32)  NOT NULL,
+    SCENE        VARCHAR(64)  NOT NULL,
+    BIZ_ID       VARCHAR(128) NOT NULL,
+    CONTENT      CLOB,
+    MODEL_NAME   VARCHAR(100),
+    PROMPT_TOKENS      INTEGER,
+    COMPLETION_TOKENS  INTEGER,
+    LATENCY_MS   BIGINT,
+    CREATE_BY    VARCHAR(32),
+    CREATE_TIME  TIMESTAMP,
+    UPDATE_TIME  TIMESTAMP,
+    DELETED      INTEGER      DEFAULT 0,
+    PRIMARY KEY (ID)
+);
+COMMENT ON TABLE SYS_AI_INSIGHT IS 'AI 场景结果（简报/归因/预审等），可复看与导出';
+CREATE INDEX IF NOT EXISTS IDX_AI_INSIGHT_KEY ON SYS_AI_INSIGHT (SCENE, BIZ_ID);
+
+-- ---------- 4. 知识库文档 ----------
+CREATE TABLE IF NOT EXISTS SYS_AI_DOC (
+    ID            VARCHAR(32)   NOT NULL,
+    DOC_NAME      VARCHAR(300)  NOT NULL,
+    DOC_TYPE      VARCHAR(32),
+    FILE_PATH     VARCHAR(500),
+    CONTENT_LEN   INTEGER       DEFAULT 0,
+    CHUNK_COUNT   INTEGER       DEFAULT 0,
+    STATUS        INTEGER       DEFAULT 1,
+    REMARK        VARCHAR(500),
+    CREATE_BY     VARCHAR(32),
+    CREATE_TIME   TIMESTAMP,
+    UPDATE_TIME   TIMESTAMP,
+    DELETED       INTEGER       DEFAULT 0,
+    PRIMARY KEY (ID)
+);
+COMMENT ON TABLE SYS_AI_DOC IS 'AI 知识库文档（填报说明/制度/问询记录）';
+
+-- ---------- 5. 知识库分块 ----------
+CREATE TABLE IF NOT EXISTS SYS_AI_CHUNK (
+    ID          VARCHAR(32)  NOT NULL,
+    DOC_ID      VARCHAR(32)  NOT NULL,
+    SEQ_NO      INTEGER      DEFAULT 0,
+    TITLE       VARCHAR(300),
+    CONTENT     CLOB,
+    KEYWORDS    VARCHAR(1000),
+    CREATE_TIME TIMESTAMP,
+    PRIMARY KEY (ID)
+);
+COMMENT ON TABLE SYS_AI_CHUNK IS 'AI 知识库分块（关键词检索用）';
+CREATE INDEX IF NOT EXISTS IDX_AI_CHUNK_DOC ON SYS_AI_CHUNK (DOC_ID, SEQ_NO);
+
+-- ---------- 6. 新规变更清单（待人工确认，AI 不直接改业务表） ----------
+CREATE TABLE IF NOT EXISTS SYS_AI_CHANGE_PLAN (
+    ID             VARCHAR(32)   NOT NULL,
+    DOC_ID         VARCHAR(32),
+    MODULE_ID      VARCHAR(32),
+    MODEL_ID       VARCHAR(32),
+    CHANGE_TYPE    VARCHAR(32),
+    TARGET_NAME    VARCHAR(300),
+    CURRENT_VALUE  VARCHAR(2000),
+    SUGGEST_VALUE  VARCHAR(2000),
+    REASON         VARCHAR(2000),
+    STATUS         VARCHAR(20)   DEFAULT 'PENDING',
+    CONFIRM_BY     VARCHAR(32),
+    CONFIRM_TIME   TIMESTAMP,
+    CREATE_TIME    TIMESTAMP,
+    DELETED        INTEGER       DEFAULT 0,
+    PRIMARY KEY (ID)
+);
+COMMENT ON TABLE SYS_AI_CHANGE_PLAN IS 'AI 新规变更清单（字段新增/删除/口径变更/校验要求），需人工确认';
+CREATE INDEX IF NOT EXISTS IDX_AI_CHANGE_DOC ON SYS_AI_CHANGE_PLAN (DOC_ID, STATUS);

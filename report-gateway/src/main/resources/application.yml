@@ -1,0 +1,29 @@
+# 本地仅保留引导配置；业务配置见 Nacos: report-common.yml + report-gateway.yml
+server:
+  port: 8890
+
+spring:
+  application:
+    name: report-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USER:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        fail-fast: ${NACOS_FAIL_FAST:false}
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USER:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        file-extension: yml
+  config:
+    import:
+      - optional:nacos:report-common.yml
+      - optional:nacos:report-gateway.yml
+  main:
+    # WebFlux 应用类型判定早于 Nacos 配置加载，必须留本地
+    web-application-type: reactive
+  codec:
+    # WebFlux codec 初始化较早，留本地确保 100MB 上传生效
+    max-in-memory-size: 16MB

@@ -1,0 +1,51 @@
+# 多阶段构建模板：Maven 编译 → JRE 8 运行时
+# 用法：把本文件复制到某个服务目录下改名为 Dockerfile，替换 ARG MODULE 即可
+#
+# 为什么用 eclipse-temurin 而不是 openjdk:8-jre-alpine：
+# openjdk 官方镜像自 8u212 之后已停止更新并下架，eclipse-temurin 是目前仍在维护的 OpenJDK 8 发行版。
+
+ARG MAVEN_IMAGE=maven:3.8-eclipse-temurin-8
+ARG RUNTIME_IMAGE=eclipse-temurin:8-jre-alpine
+
+FROM ${MAVEN_IMAGE} AS build
+WORKDIR /build
+
+# 各服务共用父工程与 BOM，先复制 pom 以命中依赖缓存层
+COPY pom.xml .
+COPY report-bom/pom.xml report-bom/
+COPY report-common/pom.xml report-common/
+COPY report-common-web/pom.xml report-common-web/
+COPY report-common-db/pom.xml report-common-db/
+COPY ${MODULE}/pom.xml ${MODULE}/
+
+RUN mvn -B -q dependency:go-offline -pl ${MODULE} -am || true
+
+COPY report-bom report-bom
+COPY report-common report-common
+COPY report-common-web report-common-web
+COPY report-common-db report-common-db
+COPY ${MODULE} ${MODULE}
+
+RUN mvn -B -q -DskipTests package -pl ${MODULE} -am
+
+FROM ${RUNTIME_IMAGE}
+ARG MODULE
+WORKDIR /app
+
+# 时区与字符集：金融报表对时间敏感，容器默认 UTC 会导致期次与审计时间错位
+ENV TZ=Asia/Shanghai \
+    LANG=C.UTF-8 \
+    JAVA_OPTS="-Xms512m -Xmx1024m -XX:+UseG1GC -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs"
+
+RUN apk add --no-cache tzdata curl && \
+    cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone && \
+    mkdir -p /app/logs
+
+COPY --from=build /build/${MODULE}/target/*.jar /app/app.jar
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Djava.security.egd=file:/dev/./urandom -jar /app/app.jar"]

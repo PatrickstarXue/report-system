@@ -1,0 +1,18 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  config:
+    import: "optional:"
+
+report:
+  gateway:
+    auth-enabled: ${GATEWAY_AUTH_ENABLED:true}
+
+logging:
+  level:
+    com.bank.report: debug
+    org.springframework.cloud.gateway: debug

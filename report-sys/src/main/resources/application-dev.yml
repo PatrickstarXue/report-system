@@ -1,0 +1,16 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+report:
+  gateway:
+    # 本地直连调试：没有网关，自己解析 Authorization 里的 JWT
+    trust-header: false
+
+logging:
+  level:
+    com.bank.report: debug

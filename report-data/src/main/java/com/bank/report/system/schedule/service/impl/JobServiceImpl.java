@@ -1,0 +1,268 @@
+package com.bank.report.system.schedule.service.impl;
+
+import com.bank.report.common.api.PageResult;
+import com.bank.report.common.api.ResultCode;
+import com.bank.report.common.exception.BusinessException;
+import com.bank.report.common.security.LoginUser;
+import com.bank.report.common.security.UserContext;
+import com.bank.report.system.schedule.dto.ExecutionQuery;
+import com.bank.report.system.schedule.dto.JobQuery;
+import com.bank.report.system.schedule.entity.SysJob;
+import com.bank.report.system.schedule.entity.SysJobExecution;
+import com.bank.report.system.schedule.entity.SysJobPlan;
+import com.bank.report.system.schedule.mapper.SysJobExecutionMapper;
+import com.bank.report.system.schedule.mapper.SysJobMapper;
+import com.bank.report.system.schedule.mapper.SysJobPlanMapper;
+import com.bank.report.system.schedule.service.JobService;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.sql.CallableStatement;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Service
+public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements JobService {
+
+    private static final String STATUS_RUNNING = "RUNNING";
+    private static final String STATUS_SUCCESS = "SUCCESS";
+    private static final String STATUS_FAILED = "FAILED";
+    private static final String TRIGGER_MANUAL = "MANUAL";
+
+    @Autowired private SysJobExecutionMapper executionMapper;
+    @Autowired private SysJobPlanMapper planMapper;
+    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("gbaseJdbcTemplate")
+    private JdbcTemplate gbaseJdbcTemplate;
+    @Autowired private ObjectMapper objectMapper;
+
+    @Override
+    public PageResult<SysJob> page(JobQuery query) {
+        QueryWrapper<SysJob> w = new QueryWrapper<>();
+        if (StringUtils.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            w.and(x -> x.like("JOB_NAME", kw).or().like("JOB_CODE", kw).or().like("PROC_NAME", kw));
+        }
+        if (query.getStatus() != null) w.eq("STATUS", query.getStatus());
+        w.orderByDesc("CREATE_TIME");
+        IPage<SysJob> p = page(new Page<>(query.getPageNum(), query.getPageSize()), w);
+        return PageResult.of(p);
+    }
+
+    @Override
+    public void saveJob(SysJob job) {
+        if (!StringUtils.hasText(job.getJobCode())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "请输入作业编码");
+        }
+        if (!StringUtils.hasText(job.getJobName())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "请输入作业名称");
+        }
+        validateProcName(job.getProcName());
+        if (!StringUtils.hasText(job.getDbType())) job.setDbType("DM");
+        String dbType = job.getDbType().toUpperCase(java.util.Locale.ROOT);
+        if (!"DM".equals(dbType) && !"GBASE".equals(dbType)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "仅支持达梦 DM / GBase 存储过程");
+        }
+        job.setDbType(dbType);
+        if (job.getStatus() == null) job.setStatus(1);
+        SysJob exists = getOne(new QueryWrapper<SysJob>()
+                .eq("JOB_CODE", job.getJobCode().trim())
+                .ne(StringUtils.hasText(job.getId()), "ID", job.getId())
+                .last("LIMIT 1"));
+        if (exists != null) throw new BusinessException(ResultCode.DATA_EXISTS, "作业编码已存在");
+        job.setJobCode(job.getJobCode().trim());
+        saveOrUpdate(job);
+    }
+
+    @Override
+    public void deleteJob(String id) {
+        Long count = planMapper.selectCount(new QueryWrapper<SysJobPlan>().eq("JOB_ID", id));
+        if (count != null && count > 0) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "该作业已绑定计划，请先删除对应计划");
+        }
+        removeById(id);
+    }
+
+    @Override
+    public void toggle(String id, Integer status) {
+        SysJob job = getById(id);
+        if (job == null) throw new BusinessException(ResultCode.DATA_NOT_FOUND, "作业不存在");
+        job.setStatus(status == null ? 0 : status);
+        updateById(job);
+    }
+
+    @Override
+    public String execute(String jobId) {
+        return execute(jobId, null, TRIGGER_MANUAL);
+    }
+
+    @Override
+    public String execute(String jobId, String planId, String triggerType) {
+        SysJob job = getById(jobId);
+        if (job == null) throw new BusinessException(ResultCode.DATA_NOT_FOUND, "作业不存在");
+        if (!Integer.valueOf(1).equals(job.getStatus())) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "作业已停用，不能执行");
+        }
+
+        String trigger = StringUtils.hasText(triggerType) ? triggerType : TRIGGER_MANUAL;
+        LocalDateTime start = LocalDateTime.now();
+        SysJobExecution execution = new SysJobExecution();
+        execution.setJobId(job.getId());
+        execution.setJobName(job.getJobName());
+        execution.setPlanId(planId);
+        execution.setTriggerType(trigger);
+        execution.setStatus(STATUS_RUNNING);
+        execution.setStartTime(start);
+        LoginUser user = currentUserSafe();
+        execution.setOperatorId(user == null ? null : user.getUserId());
+        execution.setOperatorName(user == null ? "SYSTEM" : user.getRealName());
+        executionMapper.insert(execution);
+
+        try {
+            callProcedure(job.getProcName(), job.getParamDef(), job.getDbType());
+            finish(execution, STATUS_SUCCESS, "执行成功", start);
+            return execution.getId();
+        } catch (Exception e) {
+            finish(execution, STATUS_FAILED, truncate(e.getMessage() == null ? e.toString() : e.getMessage()), start);
+            throw new BusinessException(ResultCode.DB_ERROR, "存储过程执行失败：" + e.getMessage());
+        }
+    }
+
+    @Override
+    public PageResult<SysJobExecution> executions(ExecutionQuery query) {
+        QueryWrapper<SysJobExecution> w = new QueryWrapper<>();
+        if (StringUtils.hasText(query.getJobId())) w.eq("JOB_ID", query.getJobId());
+        if (StringUtils.hasText(query.getPlanId())) w.eq("PLAN_ID", query.getPlanId());
+        if (StringUtils.hasText(query.getStatus())) w.eq("STATUS", query.getStatus());
+        w.orderByDesc("START_TIME");
+        IPage<SysJobExecution> p = executionMapper.selectPage(new Page<>(query.getPageNum(), query.getPageSize()), w);
+        return PageResult.of(p);
+    }
+
+    private void finish(SysJobExecution execution, String status, String message, LocalDateTime start) {
+        execution.setStatus(status);
+        execution.setMessage(message);
+        execution.setEndTime(LocalDateTime.now());
+        execution.setCostMs(java.time.Duration.between(start, execution.getEndTime()).toMillis());
+        executionMapper.updateById(execution);
+    }
+
+    private void callProcedure(String procName, String paramDef, String dbType) throws Exception {
+        List<Map<String, Object>> params = Collections.emptyList();
+        if (StringUtils.hasText(paramDef)) {
+            params = objectMapper.readValue(paramDef, new TypeReference<List<Map<String, Object>>>() {});
+        }
+        final List<Map<String, Object>> finalParams = params;
+        boolean gbase = "GBASE".equalsIgnoreCase(dbType);
+
+        if (gbase) {
+            // GBase 9.5 必须用原生 CALL proc('v', 123)；其 JDBC 不支持 {call ?} 占位符转义
+            StringBuilder call = new StringBuilder("CALL ").append(procName).append("(");
+            for (int i = 0; i < finalParams.size(); i++) {
+                if (i > 0) call.append(",");
+                call.append(sqlLiteral(finalParams.get(i)));
+            }
+            call.append(")");
+            gbaseJdbcTemplate.execute(call.toString());
+            return;
+        }
+
+        StringBuilder sql = new StringBuilder("{call ").append(procName).append("(");
+        for (int i = 0; i < finalParams.size(); i++) {
+            if (i > 0) sql.append(",");
+            sql.append("?");
+        }
+        sql.append(")}");
+
+        jdbcTemplate.execute((Connection conn) -> {
+            try (CallableStatement cs = conn.prepareCall(sql.toString())) {
+                for (int i = 0; i < finalParams.size(); i++) {
+                    bindParam(cs, i + 1, finalParams.get(i));
+                }
+                cs.execute();
+            } catch (SQLException e) {
+                throw new RuntimeException(e);
+            }
+            return null;
+        });
+    }
+
+    /** GBase 原生 CALL 参数转 SQL 字面量（字符串转义单引号，数值直接输出） */
+    private String sqlLiteral(Map<String, Object> param) {
+        Object raw = param == null ? null : param.get("value");
+        if (raw == null) return "NULL";
+        String type = String.valueOf(param.getOrDefault("type", "VARCHAR")).toUpperCase(Locale.ROOT);
+        if ("INTEGER".equals(type) || "BIGINT".equals(type) || "DECIMAL".equals(type)
+                || "BOOLEAN".equals(type)) {
+            return String.valueOf(raw);
+        }
+        return "'" + String.valueOf(raw).replace("'", "''") + "'";
+    }
+
+    private void bindParam(CallableStatement cs, int index, Map<String, Object> param) throws SQLException {
+        String type = String.valueOf(param.getOrDefault("type", "VARCHAR")).toUpperCase(Locale.ROOT);
+        Object raw = param.get("value");
+        if (raw == null || String.valueOf(raw).isEmpty()) {
+            cs.setNull(index, Types.VARCHAR);
+            return;
+        }
+        switch (type) {
+            case "INTEGER":
+                cs.setInt(index, Integer.parseInt(String.valueOf(raw)));
+                break;
+            case "BIGINT":
+                cs.setLong(index, Long.parseLong(String.valueOf(raw)));
+                break;
+            case "DECIMAL":
+                cs.setBigDecimal(index, new BigDecimal(String.valueOf(raw)));
+                break;
+            case "DATE":
+                cs.setDate(index, java.sql.Date.valueOf(LocalDate.parse(String.valueOf(raw))));
+                break;
+            case "TIMESTAMP":
+                cs.setTimestamp(index, Timestamp.valueOf(String.valueOf(raw).replace('T', ' ')));
+                break;
+            case "BOOLEAN":
+                cs.setBoolean(index, Boolean.parseBoolean(String.valueOf(raw)));
+                break;
+            default:
+                cs.setString(index, String.valueOf(raw));
+        }
+    }
+
+    private void validateProcName(String procName) {
+        if (!StringUtils.hasText(procName)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "请输入存储过程名");
+        }
+        if (!procName.trim().matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?")) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程名格式不正确，仅支持字母数字下划线或 SCHEMA.PROC");
+        }
+    }
+
+    private String truncate(String value) {
+        return value.length() > 4000 ? value.substring(0, 4000) : value;
+    }
+
+    private LoginUser currentUserSafe() {
+        return UserContext.get();
+    }
+}
