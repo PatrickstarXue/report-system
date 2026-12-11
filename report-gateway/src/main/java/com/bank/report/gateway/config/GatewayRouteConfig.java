@@ -36,7 +36,7 @@ public class GatewayRouteConfig {
                 // 认证与系统管理 -> report-sys（已独立部署，端口 8811）
                 .route("sys-auth", r -> r.path("/api/auth/**").uri(sysUri))
                 .route("sys-core", r -> r.path("/api/system/org/**", "/api/system/user/**",
-                        "/api/system/role/**", "/api/system/permission/**",
+                        "/api/system/role/**",
                         "/api/system/dict/**", "/api/system/dict-data/**",
                         "/api/system/audit/**").uri(sysUri))
                 // 表级权限仍留在单体（依赖元数据，P3 时并入 report-meta）

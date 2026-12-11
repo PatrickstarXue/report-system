@@ -79,6 +79,5 @@ public class AiProperties {
         private boolean storeContent = false;
         /** 摘要截断长度 */
         private int summaryLength = 200;
-        private int retentionDays = 90;
     }
 }
