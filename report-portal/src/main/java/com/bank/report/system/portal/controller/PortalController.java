@@ -32,6 +32,7 @@ public class PortalController {
 
     /** 报送全景：领导视角的模块 / 人员 / 当期进度 */
     @GetMapping("/overview")
+    @RequirePermission("portal:view")
     public Result<PortalOverviewVO> overview() {
         return Result.ok(portalOverviewService.overview());
     }

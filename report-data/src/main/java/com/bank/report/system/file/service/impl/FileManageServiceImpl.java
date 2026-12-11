@@ -141,6 +141,14 @@ public class FileManageServiceImpl implements FileManageService {
     @Transactional(rollbackFor = Exception.class)
     public Path resolveForDownload(String id) {
         FileMeta meta = requireMeta(id);
+        // 越权防护：仅超管或文件上传人本人可下载，防止遍历文件 id 下载他人报送附件
+        LoginUser user = UserContext.get();
+        if (user == null) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+        if (!user.isSuperAdmin() && !Objects.equals(user.getUserId(), meta.getUploadBy())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "无权下载他人上传的文件");
+        }
         Path path = storageService.resolve(meta.getFilePath());
         if (!path.toFile().exists()) {
             throw new BusinessException(ResultCode.DATA_NOT_FOUND, "文件实体已丢失，请联系管理员");

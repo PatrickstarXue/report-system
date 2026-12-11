@@ -50,8 +50,19 @@ public class AiAuditServiceImpl implements AiAuditService {
 
     private String summarize(String text, AiProperties.Audit audit) {
         if (text == null) return null;
-        if (audit.isStoreContent()) return truncate(text, 4000);
-        return truncate(text, Math.max(50, audit.getSummaryLength()));
+        // 先脱敏再截断，避免摘要前 200 字残留手机号/证件号/邮箱
+        String safe = desensitize(text);
+        if (audit.isStoreContent()) return truncate(safe, 4000);
+        return truncate(safe, Math.max(50, audit.getSummaryLength()));
+    }
+
+    /** 摘要脱敏：身份证/手机号/邮箱 */
+    private static String desensitize(String s) {
+        if (s == null) return null;
+        s = s.replaceAll("(?<!\\d)\\d{17}[0-9Xx](?!\\d)", "******************");
+        s = s.replaceAll("(?<!\\d)1[3-9]\\d{9}(?!\\d)", "138****0000");
+        s = s.replaceAll("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***.com");
+        return s;
     }
 
     private String truncate(String s, int max) {

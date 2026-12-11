@@ -1,6 +1,8 @@
 package com.bank.report.system.portal.service.impl;
 
 import com.bank.report.common.api.meta.MetaLookupApi;
+import com.bank.report.common.security.LoginUser;
+import com.bank.report.common.security.UserContext;
 import com.bank.report.system.portal.dto.PortalOverviewVO;
 import com.bank.report.system.portal.service.PortalOverviewService;
 import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
@@ -32,8 +34,11 @@ public class PortalOverviewServiceImpl implements PortalOverviewService {
                 .filter(m -> StringUtils.hasText(m.getModuleId()))
                 .collect(Collectors.groupingBy(MetaLookupApi.ModelBrief::getModuleId));
 
-        // 一次取全部用户（含手机/邮箱），一次取全部表级权限，避免逐模型查库
-        Map<String, PortalOverviewVO.PersonVO> users = loadUsers();
+        // 一次取全部用户，一次取全部表级权限，避免逐模型查库
+        // 联系方式仅超管可见完整，其他用户脱敏（最小知悉原则）
+        LoginUser current = UserContext.get();
+        boolean fullContact = current != null && current.isSuperAdmin();
+        Map<String, PortalOverviewVO.PersonVO> users = loadUsers(fullContact);
         Map<String, Map<String, Set<String>>> actionUsersByModel = loadModelActionUsers();
         Map<String, Set<String>> roleUsers = loadRoleUsers();
 
@@ -158,7 +163,7 @@ public class PortalOverviewServiceImpl implements PortalOverviewService {
         return new ArrayList<>(names);
     }
 
-    private Map<String, PortalOverviewVO.PersonVO> loadUsers() {
+    private Map<String, PortalOverviewVO.PersonVO> loadUsers(boolean fullContact) {
         Map<String, PortalOverviewVO.PersonVO> map = new HashMap<>();
         jdbcTemplate.query("SELECT u.ID AS ID, u.REAL_NAME AS REAL_NAME, u.USERNAME AS USERNAME,"
                         + " u.MOBILE AS MOBILE, u.EMAIL AS EMAIL, u.ORG_ID AS ORG_ID, o.ORG_NAME AS ORG_NAME"
@@ -169,13 +174,26 @@ public class PortalOverviewServiceImpl implements PortalOverviewService {
                     p.setUserId(rs.getString("ID"));
                     String real = rs.getString("REAL_NAME");
                     p.setName(StringUtils.hasText(real) ? real : rs.getString("USERNAME"));
-                    p.setMobile(trimToNull(rs.getString("MOBILE")));
-                    p.setEmail(trimToNull(rs.getString("EMAIL")));
+                    p.setMobile(maskContact(trimToNull(rs.getString("MOBILE")), fullContact));
+                    p.setEmail(maskContact(trimToNull(rs.getString("EMAIL")), fullContact));
                     p.setOrgId(rs.getString("ORG_ID"));
                     p.setOrgName(trimToNull(rs.getString("ORG_NAME")));
                     map.put(p.getUserId(), p);
                 });
         return map;
+    }
+
+    /** 联系方式脱敏：超管保留原值，其他用户返回掩码 */
+    private static String maskContact(String value, boolean fullContact) {
+        if (!StringUtils.hasText(value) || fullContact) return value;
+        if (value.contains("@")) {
+            int at = value.indexOf('@');
+            String name = value.substring(0, at);
+            String keep = name.length() <= 2 ? name : name.substring(0, 2);
+            return keep + "***" + value.substring(at);
+        }
+        if (value.length() <= 4) return "****";
+        return value.substring(0, 3) + "****" + value.substring(value.length() - 4);
     }
 
     private static String trimToNull(String s) {

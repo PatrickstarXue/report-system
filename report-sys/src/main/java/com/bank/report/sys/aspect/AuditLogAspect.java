@@ -94,13 +94,48 @@ public class AuditLogAspect {
                 continue;
             }
             String name = names != null && i < names.length ? names[i] : "arg" + i;
-            params.put(name, sensitive(name) ? "******" : arg);
+            if (sensitive(name)) {
+                params.put(name, "******");
+            } else {
+                // 按字段名递归脱敏整个 DTO：即使参数名是 request，内部 password/idCard 等也会被掩码
+                params.put(name, objectMapper.valueToTree(maskNode(objectMapper.valueToTree(arg))));
+            }
         }
         try {
             return objectMapper.writeValueAsString(params);
         } catch (Exception e) {
             return "";
         }
+    }
+
+    /** 敏感字段名（大小写不敏感，子串匹配） */
+    private static final String[] SENSITIVE_FIELDS = {"password", "idcard", "token", "secret", "idcodecipher", "email", "mobile", "phone"};
+
+    /** 递归遍历 JSON 树，按字段名脱敏（含嵌套对象与数组） */
+    private com.fasterxml.jackson.databind.JsonNode maskNode(com.fasterxml.jackson.databind.JsonNode node) {
+        if (node == null || node.isNull()) return node;
+        if (node.isObject()) {
+            com.fasterxml.jackson.databind.node.ObjectNode obj = (com.fasterxml.jackson.databind.node.ObjectNode) node;
+            java.util.Iterator<Map.Entry<String, com.fasterxml.jackson.databind.JsonNode>> it = obj.fields();
+            while (it.hasNext()) {
+                Map.Entry<String, com.fasterxml.jackson.databind.JsonNode> e = it.next();
+                if (isSensitiveField(e.getKey())) {
+                    e.setValue(obj.textNode("******"));
+                } else {
+                    maskNode(e.getValue());
+                }
+            }
+        } else if (node.isArray()) {
+            for (com.fasterxml.jackson.databind.JsonNode child : node) maskNode(child);
+        }
+        return node;
+    }
+
+    private boolean isSensitiveField(String fieldName) {
+        if (!StringUtils.hasText(fieldName)) return false;
+        String lower = fieldName.toLowerCase(Locale.ROOT);
+        for (String f : SENSITIVE_FIELDS) if (lower.contains(f)) return true;
+        return false;
     }
 
     private static String truncate(String value, int maxLength) {
@@ -115,6 +150,6 @@ public class AuditLogAspect {
             return false;
         }
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.contains("password") || lower.contains("idcard") || lower.contains("token");
+        return lower.contains("password") || lower.contains("idcard") || lower.contains("token") || lower.contains("secret");
     }
 }
