@@ -11,7 +11,10 @@
             start-placeholder="开始" end-placeholder="结束" style="width:250px" @change="load(1)" />
         </el-form-item>
         <el-form-item label="机构">
-          <el-input v-model="query.orgName" placeholder="机构" clearable style="width:140px" @keyup.enter="load(1)" />
+          <el-tree-select v-model="query.orgName" :data="orgTree" node-key="orgName"
+            :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
+            placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
+            style="width:180px" @change="load(1)" />
         </el-form-item>
         <el-form-item label="类型">
           <el-select v-model="query.reportType" clearable placeholder="全部" style="width:110px" @change="load(1)">
@@ -105,6 +108,7 @@ const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
 const list = ref([]), total = ref(0), loading = ref(false)
 const periodRange = ref([])
+const orgTree = ref([])
 const query = reactive({ moduleId, modelName: '', periodStart: '', periodEnd: '', orgName: '', reportType: '', pageNum: 1, pageSize: 20 })
 
 async function load(page) {
@@ -175,7 +179,11 @@ async function openFlow(row) {
   catch { detail.value = {} }
 }
 
-onMounted(() => load())
+async function loadOrgs() {
+  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  catch { orgTree.value = [] }
+}
+onMounted(() => { load(); loadOrgs() })
 </script>
 
 <style scoped>

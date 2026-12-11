@@ -13,7 +13,10 @@
             start-placeholder="开始" end-placeholder="结束" style="width:250px" @change="reload" />
         </el-form-item>
         <el-form-item label="机构">
-          <el-input v-model="query.orgName" placeholder="机构" clearable style="width:130px" @keyup.enter="reload" />
+          <el-tree-select v-model="query.orgName" :data="orgTree" node-key="orgName"
+            :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
+            placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
+            style="width:180px" @change="reload" />
         </el-form-item>
         <el-form-item label="筛选条件">
           <FilterConditions v-model="filters" :columns="columns" @submit="reload" />
@@ -47,14 +50,19 @@ import FilterConditions from '../../components/FilterConditions.vue'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
-const models = ref([]), columns = ref([]), rows = ref([]), total = ref(0)
+const models = ref([]), columns = ref([]), rows = ref([]), total = ref(0), orgTree = ref([])
 const loading = ref(false), offline = ref(false), offlineMessage = ref('')
 const periodRange = ref([])
 const filters = ref([{ field: '', op: 'CONTAINS', value: '' }])
 const query = reactive({ moduleId, modelId: '', periodStart: '', periodEnd: '', orgName: '', pageNum: 1, pageSize: 20 })
 const validFilters = () => filters.value.filter(c => c.field && (['EMPTY', 'NEMPTY'].includes(c.op) || String(c.value ?? '').trim() !== ''))
 
+async function loadOrgs() {
+  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  catch { orgTree.value = [] }
+}
 async function loadBase() {
+  loadOrgs()
   if (!moduleId) return
   const [all, permitted] = await Promise.all([
     request.get('/meta/model/list', { params: { parentField: 'moduleId', parentValue: moduleId } }),

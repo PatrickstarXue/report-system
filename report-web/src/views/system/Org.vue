@@ -24,7 +24,10 @@
     <el-dialog v-model="dialog" :title="form.id ? '编辑机构' : '新增机构'" width="500px">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="上级机构" prop="parentId">
-          <el-input v-model="form.parentId" :disabled="!!form.id" />
+          <el-tree-select v-model="form.parentId" :data="tree" node-key="id"
+            :props="{ label: 'orgName', children: 'children', value: 'id' }"
+            placeholder="选择上级机构" check-strictly check-on-click-node default-expand-all
+            clearable :disabled="!!form.id" style="width:100%" />
         </el-form-item>
         <el-form-item label="机构编码" prop="orgCode"><el-input v-model="form.orgCode" /></el-form-item>
         <el-form-item label="机构名称" prop="orgName"><el-input v-model="form.orgName" /></el-form-item>

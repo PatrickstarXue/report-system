@@ -7,9 +7,10 @@
         </el-select>
         <el-date-picker v-model="filters.period" type="date" size="small" value-format="YYYYMMDD"
           format="YYYY-MM-DD" placeholder="期数" style="width:160px" />
-        <el-select v-model="filters.orgName" placeholder="机构" clearable filterable size="small" style="width:170px">
-          <el-option v-for="o in orgOptions" :key="o.id" :label="o.orgName" :value="o.orgName" />
-        </el-select>
+        <el-tree-select v-model="filters.orgName" :data="orgTree" node-key="orgName"
+          :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
+          placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
+          size="small" style="width:190px" />
         <FilterConditions v-model="conditions" :columns="columns" @submit="search" />
         <el-button size="small" type="primary" @click="search">查询</el-button>
         <el-button size="small" type="warning" :disabled="!filters.modelId || !filters.period" @click="openCompare">对比</el-button>
@@ -74,7 +75,7 @@ const conditions = ref([{ field: '', op: 'CONTAINS', value: '' }])
 const validFilters = () => conditions.value.filter(c => c.field && (['EMPTY', 'NEMPTY'].includes(c.op) || String(c.value ?? '').trim() !== ''))
 const query = reactive({ pageNum: 1, pageSize: 20 })
 const modelOptions = ref([])
-const orgOptions = ref([])
+const orgTree = ref([])
 const columns = ref([])
 const rows = ref([])
 const total = ref(0)
@@ -142,13 +143,8 @@ async function loadModels() {
 }
 
 async function loadOrgs() {
-  try {
-    const tree = (await request.get('/system/org/tree')).data || []
-    const flat = []
-    const walk = nodes => (nodes || []).forEach(n => { flat.push({ id: n.id, orgName: n.orgName }); walk(n.children) })
-    walk(tree)
-    orgOptions.value = flat
-  } catch { orgOptions.value = [] }
+  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  catch { orgTree.value = [] }
 }
 
 onMounted(() => { loadModels(); loadOrgs() })

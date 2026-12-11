@@ -19,8 +19,11 @@
       </div>
 
       <div class="ai-input">
-        <el-input v-model="text" type="textarea" :rows="3" placeholder="输入问题"
-          @keydown.ctrl.enter.prevent="send" />
+        <div class="ai-input-box">
+          <el-input ref="inputRef" v-model="text" type="textarea" :rows="3" placeholder="输入问题"
+            class="ai-question-input" @keydown.ctrl.enter.prevent="send" />
+          <div class="ai-resize-handle" title="拖动调整输入框高度" @mousedown.prevent="onResizeStart" />
+        </div>
         <div class="ai-actions">
           <el-button size="small" @click="clear">清空</el-button>
           <el-button size="small" type="primary" :loading="loading" @click="send">发送</el-button>
@@ -31,7 +34,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import request from '../utils/request'
 
 const props = defineProps({
@@ -76,6 +79,29 @@ async function send() {
 }
 
 function clear() { messages.value = [] }
+
+const inputRef = ref()
+let startY = 0, startHeight = 80
+function textareaEl() { return inputRef.value?.$el?.querySelector('.el-textarea__inner') || null }
+function applyHeight(px) {
+  const el = textareaEl()
+  if (el) el.style.height = px + 'px'
+}
+function onResizeStart(e) {
+  const el = textareaEl()
+  startY = e.clientY
+  startHeight = el ? el.offsetHeight : 80
+  document.addEventListener('mousemove', onResizeMove)
+  document.addEventListener('mouseup', onResizeEnd)
+}
+function onResizeMove(e) {
+  applyHeight(Math.max(60, Math.min(400, startHeight - (e.clientY - startY))))
+}
+function onResizeEnd() {
+  document.removeEventListener('mousemove', onResizeMove)
+  document.removeEventListener('mouseup', onResizeEnd)
+}
+onUnmounted(onResizeEnd)
 </script>
 
 <style scoped>
@@ -89,5 +115,14 @@ function clear() { messages.value = [] }
 .ai-msg.user .ai-bubble { background: var(--wb-brand); color: #fff; }
 .ai-bubble.muted { color: var(--wb-ink-4); }
 .ai-input { display: flex; flex-direction: column; gap: 8px; }
+.ai-input-box { position: relative; }
+.ai-question-input :deep(.el-textarea__inner) { resize: none; }
+.ai-resize-handle {
+  position: absolute; top: 6px; right: 8px; width: 14px; height: 14px;
+  cursor: ns-resize; z-index: 2; opacity: .55;
+  border-top: 2px solid var(--wb-ink-3); border-right: 2px solid var(--wb-ink-3);
+  border-top-right-radius: 3px;
+}
+.ai-resize-handle:hover { opacity: 1; }
 .ai-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

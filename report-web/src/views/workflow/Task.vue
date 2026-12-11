@@ -37,9 +37,10 @@
         <el-date-picker v-model="filters.periodRange" type="daterange" size="small" unlink-panels
           value-format="YYYYMMDD" format="YYYY-MM-DD" range-separator="至"
           start-placeholder="期数起" end-placeholder="期数止" style="width:250px" />
-        <el-select v-model="filters.orgName" placeholder="机构" clearable filterable size="small" style="width:170px">
-          <el-option v-for="o in orgOptions" :key="o.id" :label="o.orgName" :value="o.orgName" />
-        </el-select>
+        <el-tree-select v-model="filters.orgName" :data="orgTree" node-key="orgName"
+          :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
+          placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
+          size="small" style="width:190px" />
         <el-button size="small" type="primary" @click="search">查询</el-button>
         <el-button size="small" @click="reset">重置</el-button>
       </div>
@@ -228,7 +229,7 @@ const list = ref([])
 const total = ref(0)
 const loading = ref(false)
 const selected = ref([])
-const orgOptions = ref([])
+const orgTree = ref([])
 const modelOptions = ref([])
 
 const filters = reactive({ modelName: '', periodRange: [], orgName: '' })
@@ -316,13 +317,8 @@ function onStageChange() { query.pageNum = 1; load() }
 function onSizeChange() { query.pageNum = 1; load() }
 
 async function loadOrgs() {
-  try {
-    const tree = (await request.get('/system/org/tree')).data || []
-    const flat = []
-    const walk = nodes => (nodes || []).forEach(n => { flat.push({ id: n.id, orgName: n.orgName }); walk(n.children) })
-    walk(tree)
-    orgOptions.value = flat
-  } catch { orgOptions.value = [] }
+  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  catch { orgTree.value = [] }
 }
 
 async function loadModels() {

@@ -43,7 +43,12 @@
         <el-form-item label="登录账号" prop="username"><el-input v-model="form.username" :disabled="!!form.id" /></el-form-item>
         <el-form-item label="密码" prop="password"><el-input v-model="form.password" type="password" :placeholder="form.id ? '不修改请留空' : '请输入密码'" /></el-form-item>
         <el-form-item label="姓名" prop="realName"><el-input v-model="form.realName" /></el-form-item>
-        <el-form-item label="所属机构" prop="orgId"><el-select v-model="form.orgId" style="width:100%"><el-option v-for="o in orgs" :key="o.id" :label="o.orgName" :value="o.id" /></el-select></el-form-item>
+        <el-form-item label="所属机构" prop="orgId">
+          <el-tree-select v-model="form.orgId" :data="orgTree" node-key="id"
+            :props="{ label: 'orgName', children: 'children', value: 'id' }"
+            placeholder="选择机构" check-strictly check-on-click-node default-expand-all
+            style="width:100%" />
+        </el-form-item>
         <el-form-item label="邮箱"><el-input v-model="form.email" /></el-form-item>
         <el-form-item label="手机"><el-input v-model="form.mobile" /></el-form-item>
         <el-form-item label="状态"><el-switch v-model="form.status" :active-value="1" :inactive-value="0" /></el-form-item>
@@ -92,7 +97,7 @@ const rules = {
   realName: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   orgId: [{ required: true, message: '请选择机构', trigger: 'change' }]
 }
-const orgs = ref([]), roleDialog = ref(false), currentUser = ref(null)
+const orgTree = ref([]), roleDialog = ref(false), currentUser = ref(null)
 const roleList = ref([]), roleTotal = ref(0), roleLoading = ref(false)
 const roleQuery = reactive({ roleName: '', roleCode: '', pageNum: 1, pageSize: 10 })
 const checkedRoles = reactive(new Set())
@@ -106,11 +111,8 @@ async function load(page) {
   } finally { loading.value = false }
 }
 async function loadMeta() {
-  const o = await request.get('/system/org/tree')
-  const flat = []
-  const walk = nodes => nodes.forEach(n => { flat.push(n); if (n.children) walk(n.children) })
-  walk(o.data)
-  orgs.value = flat
+  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  catch { orgTree.value = [] }
 }
 async function loadRoles(page) {
   if (page) roleQuery.pageNum = page
