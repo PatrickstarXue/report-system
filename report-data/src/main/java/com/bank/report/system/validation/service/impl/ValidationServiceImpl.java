@@ -199,6 +199,17 @@ public class ValidationServiceImpl implements ValidationService {
         // 行级：字段级 + 行内逻辑
         if (!rowRules.isEmpty()) {
             Set<String> brokenRules = new HashSet<>();
+            List<String> resolvedExpressions = new ArrayList<>();
+            List<String> expressionErrors = new ArrayList<>();
+            for (MetaLookupApi.RuleBrief rule : rowRules) {
+                try {
+                    resolvedExpressions.add(resolveExpression(rule));
+                    expressionErrors.add(null);
+                } catch (ExpressionEvaluator.ExpressionException e) {
+                    resolvedExpressions.add(null);
+                    expressionErrors.add(e.getMessage());
+                }
+            }
             int offset = 0;
             int modelRow = 0;
             while (true) {
@@ -211,18 +222,18 @@ public class ValidationServiceImpl implements ValidationService {
                     modelRow++;
                     Map<String, Object> vars = rowVars(codes, row);
                     String dataId = row.get("ID") == null ? null : String.valueOf(row.get("ID"));
-                    for (MetaLookupApi.RuleBrief rule : rowRules) {
-                        String expression;
-                        try {
-                            expression = resolveExpression(rule);
-                        } catch (ExpressionEvaluator.ExpressionException e) {
+                    for (int i = 0; i < rowRules.size(); i++) {
+                        MetaLookupApi.RuleBrief rule = rowRules.get(i);
+                        String resolveError = expressionErrors.get(i);
+                        if (resolveError != null) {
                             if (brokenRules.add(rule.getId())) {
                                 addIssue(buffer, stat, task, batch, model, dataId, modelRow, rule,
                                         levelOf(rule), rule.getTargetField(), null, "INFO",
-                                        "规则配置有误：" + e.getMessage());
+                                        "规则配置有误：" + resolveError);
                             }
                             continue;
                         }
+                        String expression = resolvedExpressions.get(i);
                         try {
                             stat.checks++;
                             // 规则口径：满足规则表达式即判定为「校验不通过」
@@ -1096,6 +1107,17 @@ public class ValidationServiceImpl implements ValidationService {
 
         // 行级：字段级 + 行内逻辑
         if (!rowRules.isEmpty()) {
+            List<String> resolvedExpressions = new ArrayList<>();
+            List<String> expressionErrors = new ArrayList<>();
+            for (MetaLookupApi.RuleBrief rule : rowRules) {
+                try {
+                    resolvedExpressions.add(resolveExpression(rule));
+                    expressionErrors.add(null);
+                } catch (ExpressionEvaluator.ExpressionException e) {
+                    resolvedExpressions.add(null);
+                    expressionErrors.add(e.getMessage());
+                }
+            }
             int offset = 0;
             int modelRow = 0;
             while (true) {
@@ -1107,11 +1129,18 @@ public class ValidationServiceImpl implements ValidationService {
                     Map<String, Object> vars = rowVars(codes, row);
                     Object idObj = row.get("ID");
                     String dataId = idObj == null ? null : String.valueOf(idObj);
-                    for (MetaLookupApi.RuleBrief rule : rowRules) {
+                    for (int i = 0; i < rowRules.size(); i++) {
+                        MetaLookupApi.RuleBrief rule = rowRules.get(i);
+                        stat.checks++;
+                        String resolveError = expressionErrors.get(i);
+                        if (resolveError != null) {
+                            addPeriodIssue(buffer, stat, task, model, dataId, modelRow, rule,
+                                    levelOf(rule), rule.getTargetField(), null, period);
+                            continue;
+                        }
                         try {
-                            stat.checks++;
                             // 规则口径：满足规则表达式即判定为「校验不通过」
-                            if (ExpressionEvaluator.test(resolveExpression(rule), vars)) {
+                            if (ExpressionEvaluator.test(resolvedExpressions.get(i), vars)) {
                                 String field = rule.getTargetField();
                                 Object value = field == null ? null : row.get(field.toUpperCase());
                                 addPeriodIssue(buffer, stat, task, model, dataId, modelRow, rule,
