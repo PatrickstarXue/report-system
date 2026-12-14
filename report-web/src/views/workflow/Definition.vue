@@ -138,11 +138,10 @@ async function load() {
     const res = await request.get('/workflow/definition/page', { params: query })
     list.value = res.data.records; total.value = res.data.total
     const all = await request.get('/workflow/definition/page', { params: { pageNum: 1, pageSize: 100 } })
+    const versionLists = await Promise.all((all.data.records || []).map(d =>
+      request.get(`/workflow/definition/${d.id}/versions`)))
     const map = {}
-    for (const d of all.data.records) {
-      const r = await request.get(`/workflow/definition/${d.id}/versions`)
-      r.data.forEach(v => { map[v.id] = v.versionNo })
-    }
+    versionLists.forEach(r => (r.data || []).forEach(v => { map[v.id] = v.versionNo }))
     versionMap.value = map
   } finally { loading.value = false }
 }
