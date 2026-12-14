@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,8 +42,10 @@ public class AuthController {
 
     @PostMapping("/logout")
     @AuditLog(module = "统一认证", operation = "用户退出", type = "OTHER")
-    public Result<Void> logout() {
-        authService.logout();
+    public Result<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        String token = authorization != null && authorization.startsWith("Bearer ")
+                ? authorization.substring(7) : authorization;
+        authService.logout(token);
         return Result.ok();
     }
 

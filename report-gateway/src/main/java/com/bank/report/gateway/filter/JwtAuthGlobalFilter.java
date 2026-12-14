@@ -65,10 +65,13 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 
     private final GatewayAuthProperties props;
     private final JwtUtil jwtUtil;
+    private final TokenBlacklistService tokenBlacklistService;
 
-    public JwtAuthGlobalFilter(GatewayAuthProperties props, JwtUtil jwtUtil) {
+    public JwtAuthGlobalFilter(GatewayAuthProperties props, JwtUtil jwtUtil,
+                               TokenBlacklistService tokenBlacklistService) {
         this.props = props;
         this.jwtUtil = jwtUtil;
+        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     @Override
@@ -119,6 +122,20 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.UNAUTHORIZED, 401, "登录凭证无效");
         }
 
+        // 退出吊销：验签通过后查 Redis 黑名单（token 摘要），命中即拒绝。
+        // 查询在 Redis 故障时降级放行，不阻断正常请求。
+        return tokenBlacklistService.isBlacklisted(token).flatMap(blacklisted -> {
+            if (Boolean.TRUE.equals(blacklisted)) {
+                log.debug("网关拦截已退出token path={} user={}", path, user.getUsername());
+                return reject(exchange, HttpStatus.UNAUTHORIZED, 401, "登录已失效，请重新登录");
+            }
+            return forward(exchange, chain, builder, user);
+        });
+    }
+
+    /** 写入用户上下文头并放行（从原 filter 末尾抽出的逻辑，供黑名单判断回调复用） */
+    private Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain,
+                               ServerHttpRequest.Builder builder, LoginUser user) {
         builder.header(H_USER_ID, user.getUserId())
                 .header(H_USER_NAME, safe(user.getUsername()))
                 .header(H_REAL_NAME, encode(user.getRealName()))

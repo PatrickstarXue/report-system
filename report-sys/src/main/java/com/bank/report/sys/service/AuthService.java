@@ -12,8 +12,8 @@ public interface AuthService {
     /** 登录认证，返回 JWT 令牌及用户权限信息 */
     LoginResponse login(LoginRequest request, String ip, String userAgent);
 
-    /** 退出登录 */
-    void logout();
+    /** 退出登录：把 token 摘要写入 Redis 黑名单（token 为 null 时仅清上下文） */
+    void logout(String token);
 
     /** 修改当前用户密码 */
     void changePassword(PasswordChangeRequest request);

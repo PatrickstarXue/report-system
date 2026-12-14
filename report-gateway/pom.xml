@@ -42,6 +42,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- JWT 退出黑名单：网关为 WebFlux 栈，用响应式 Redis 客户端在验签后查黑名单 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
 
         <!-- 只借用 report-common 的 JWT 工具与统一响应结构。
              report-common 本身不引 web 相关包，可安全被 WebFlux 使用。 -->

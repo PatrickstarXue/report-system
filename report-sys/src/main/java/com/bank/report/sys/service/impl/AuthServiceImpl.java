@@ -152,9 +152,41 @@ public class AuthServiceImpl implements AuthService {
         loginLogMapper.insert(log);
     }
 
+    @Autowired(required = false)
+    private org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
+
     @Override
-    public void logout() {
+    public void logout(String token) {
+        // 退出吊销：把 token 摘要写入 Redis 黑名单，TTL 用 JWT 有效期，
+        // 到期待发 token 自然失效后无需继续占位。Redis 故障不影响退出主流程。
+        if (org.springframework.util.StringUtils.hasText(token) && stringRedisTemplate != null) {
+            try {
+                String key = "auth:blacklist:" + sha256(token);
+                long ttlMinutes = securityProperties.getJwtExpireMinutes();
+                stringRedisTemplate.opsForValue().set(key, "1", ttlMinutes, java.util.concurrent.TimeUnit.MINUTES);
+            } catch (Exception e) {
+                // 缓存故障降级：本次退出不清 redis，token 将在 exp 后自然失效
+                org.slf4j.LoggerFactory.getLogger(AuthServiceImpl.class)
+                        .warn("Redis黑名单写入失败，token将于exp后自然失效: {}", e.getMessage());
+            }
+        }
         UserContext.clear();
+    }
+
+    /** token -> SHA-256 十六进制摘要（与网关 TokenBlacklistService 保持一致） */
+    private static String sha256(String text) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     @Override

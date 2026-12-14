@@ -34,6 +34,16 @@ services:
       start_period: 40s
     restart: unless-stopped
 
+  # JWT 退出黑名单缓存：仅供网关与 sys 本机访问，限制内存避免撑爆宿主机
+  redis:
+    image: redis:7-alpine
+    container_name: report-redis
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    mem_limit: 128m
+    restart: unless-stopped
+
   # ---------- 网关（P1 放开）----------
   # report-gateway:
   #   build:

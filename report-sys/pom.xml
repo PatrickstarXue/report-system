@@ -60,6 +60,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- JWT 退出黑名单：退出时把 token 摘要写入 Redis，网关验签后拦截 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
 
         <!-- 数据字典：报表字典导出 Excel / 上游系统字典解析 xls、zip -->
         <dependency>
