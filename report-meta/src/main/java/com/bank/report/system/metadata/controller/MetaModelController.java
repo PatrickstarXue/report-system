@@ -6,6 +6,7 @@ import com.bank.report.system.metadata.dto.TableGenerateRequest;
 import com.bank.report.system.metadata.entity.MetaModel;
 import com.bank.report.system.metadata.service.MetaModelService;
 import com.bank.report.system.metadata.service.MetaModuleService;
+import com.bank.report.system.metadata.service.impl.MetaLookupApiImpl;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.IService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,6 +85,7 @@ public class MetaModelController extends MetaItemController<MetaModel, String> {
             moduleService.generateTable(gen);
         }
         modelService.save(model);
+        MetaLookupApiImpl.invalidateAll();
         return Result.ok();
     }
 }

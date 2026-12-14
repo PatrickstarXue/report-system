@@ -43,7 +43,9 @@ public class MetaRuleServiceImpl extends ServiceImpl<MetaRuleMapper, MetaRule> i
         } else if (!StringUtils.hasText(entity.getVersion())) {
             entity.setVersion("1.0");
         }
-        return super.saveOrUpdate(entity);
+        boolean saved = super.saveOrUpdate(entity);
+        MetaLookupApiImpl.invalidateAll();
+        return saved;
     }
 
     private void validate(MetaRule entity, boolean create) {
@@ -87,6 +89,7 @@ public class MetaRuleServiceImpl extends ServiceImpl<MetaRuleMapper, MetaRule> i
         }
         removeByIds(ruleIds);
         historyMapper.delete(new QueryWrapper<MetaRuleHistory>().in("RULE_ID", ruleIds));
+        MetaLookupApiImpl.invalidateAll();
         return true;
     }
 

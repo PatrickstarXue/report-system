@@ -2,6 +2,8 @@ package com.bank.report.sys.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.bank.report.common.api.ResultCode;
 import com.bank.report.common.constant.CommonConstants;
 import com.bank.report.common.exception.BusinessException;
@@ -15,7 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 数据字典服务实现
@@ -26,11 +31,28 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictItemMapper, SysDictIt
     @Autowired
     private SysDictTypeMapper typeMapper;
 
+    /** 字典读多写极少：进程内缓存，写操作后主动清空 */
+    private static final Cache<String, List<SysDictType>> TYPES_CACHE = Caffeine.newBuilder()
+            .maximumSize(50).expireAfterWrite(10, TimeUnit.MINUTES).build();
+    private static final Cache<String, List<SysDictItem>> ITEMS_CACHE = Caffeine.newBuilder()
+            .maximumSize(500).expireAfterWrite(10, TimeUnit.MINUTES).build();
+
+    public static void invalidateAll() {
+        TYPES_CACHE.invalidateAll();
+        ITEMS_CACHE.invalidateAll();
+    }
+
+    private static <T> List<T> immutable(List<T> rows) {
+        return rows == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(rows));
+    }
+
     @Override
     public List<SysDictType> types() {
-        return typeMapper.selectList(Wrappers.<SysDictType>lambdaQuery()
-                .eq(SysDictType::getStatus, CommonConstants.STATUS_ENABLED)
-                .orderByAsc(SysDictType::getDictCode));
+        List<SysDictType> rows = TYPES_CACHE.get("all", k -> immutable(typeMapper.selectList(
+                Wrappers.<SysDictType>lambdaQuery()
+                        .eq(SysDictType::getStatus, CommonConstants.STATUS_ENABLED)
+                        .orderByAsc(SysDictType::getDictCode))));
+        return new ArrayList<>(rows);
     }
 
     @Override
@@ -38,10 +60,12 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictItemMapper, SysDictIt
         if (!StringUtils.hasText(dictCode)) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "字典编码不能为空");
         }
-        return list(Wrappers.<SysDictItem>lambdaQuery()
-                .eq(SysDictItem::getDictCode, dictCode)
-                .eq(SysDictItem::getStatus, CommonConstants.STATUS_ENABLED)
-                .orderByAsc(SysDictItem::getSortNo));
+        List<SysDictItem> rows = ITEMS_CACHE.get(dictCode, k -> immutable(list(
+                Wrappers.<SysDictItem>lambdaQuery()
+                        .eq(SysDictItem::getDictCode, dictCode)
+                        .eq(SysDictItem::getStatus, CommonConstants.STATUS_ENABLED)
+                        .orderByAsc(SysDictItem::getSortNo))));
+        return new ArrayList<>(rows);
     }
 
     @Override
@@ -64,6 +88,7 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictItemMapper, SysDictIt
         } else {
             typeMapper.insert(type);
         }
+        invalidateAll();
     }
 
     @Override
@@ -87,6 +112,7 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictItemMapper, SysDictIt
         } else {
             save(item);
         }
+        invalidateAll();
     }
 
     @Override
@@ -98,11 +124,13 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictItemMapper, SysDictIt
         }
         typeMapper.deleteById(id);
         remove(Wrappers.<SysDictItem>lambdaQuery().eq(SysDictItem::getDictCode, type.getDictCode()));
+        invalidateAll();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteItem(String id) {
         removeById(id);
+        invalidateAll();
     }
 }

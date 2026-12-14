@@ -1,6 +1,7 @@
 package com.bank.report.system.metadata.controller;
 
 import com.bank.report.common.api.Result;
+import com.bank.report.system.metadata.service.impl.MetaLookupApiImpl;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.web.bind.annotation.*;
@@ -43,12 +44,14 @@ public abstract class MetaItemController<T, ID extends Serializable> {
     @PostMapping
     public Result<Void> save(@RequestBody T entity) {
         service().saveOrUpdate(entity);
+        MetaLookupApiImpl.invalidateAll();
         return Result.ok();
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable("id") ID id) {
         service().removeById(id);
+        MetaLookupApiImpl.invalidateAll();
         return Result.ok();
     }
 
