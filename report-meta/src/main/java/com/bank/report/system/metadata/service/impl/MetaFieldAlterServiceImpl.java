@@ -54,6 +54,7 @@ public class MetaFieldAlterServiceImpl implements MetaFieldAlterService {
         if (field.getStatus() == null) field.setStatus(1);
         if (field.getDeleted() == null) field.setDeleted(0);
         fieldMapper.insert(field);
+        MetaLookupApiImpl.invalidateAll();
 
         String ddlType = sqlType(field);
         boolean synced = true;
@@ -83,6 +84,7 @@ public class MetaFieldAlterServiceImpl implements MetaFieldAlterService {
         if (newLength == old) return true;
         current.setDataLength(newLength);
         fieldMapper.updateById(current);
+        MetaLookupApiImpl.invalidateAll();
         String ddlType = sqlType(current);
         boolean synced = true;
         if ("GBASE".equalsIgnoreCase(model.getDataLayer())) {

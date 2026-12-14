@@ -76,6 +76,7 @@ public class MetaModuleServiceImpl extends ServiceImpl<MetaModuleMapper, MetaMod
         if (!StringUtils.hasText(module.getRegulator())) module.setRegulator("SAFE");
         saveOrUpdate(module);
         syncModuleAccess(module);
+        MetaLookupApiImpl.invalidateAll();
     }
 
     /**
@@ -164,6 +165,7 @@ public class MetaModuleServiceImpl extends ServiceImpl<MetaModuleMapper, MetaMod
         module.setStatus(publish ? 1 : 0);
         updateById(module);
         syncModuleAccess(module);
+        MetaLookupApiImpl.invalidateAll();
     }
 
     @Override
