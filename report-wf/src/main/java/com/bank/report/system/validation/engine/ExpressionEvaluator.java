@@ -1,15 +1,20 @@
 package com.bank.report.system.validation.engine;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
- * 轻量校验规则表达式引擎（无第三方依赖，纯 JDK 实现）
+ * 轻量校验规则表达式引擎（解析与求值纯 JDK 实现，tokenize 结果用进程内缓存复用）
  *
  * 支持语法：
  *   数值、字符串（单/双引号）、字段编码、TRUE/FALSE/NULL
@@ -44,6 +49,12 @@ public final class ExpressionEvaluator {
         }
     }
 
+    /** tokenize 是纯函数：同一表达式可在不同数据行复用同一份不可变 token 列表 */
+    private static final Cache<String, List<Token>> TOKEN_CACHE = Caffeine.newBuilder()
+            .maximumSize(2000)
+            .expireAfterAccess(30, TimeUnit.MINUTES)
+            .build();
+
     private final List<Token> tokens;
     private final Map<String, Object> vars;
     private int pos;
@@ -63,7 +74,8 @@ public final class ExpressionEvaluator {
         if (expression == null || expression.trim().isEmpty()) {
             throw new ExpressionException("规则表达式为空");
         }
-        ExpressionEvaluator evaluator = new ExpressionEvaluator(tokenize(expression), variables);
+        ExpressionEvaluator evaluator = new ExpressionEvaluator(
+                TOKEN_CACHE.get(expression, ExpressionEvaluator::tokenize), variables);
         Object value = evaluator.or();
         if (evaluator.peek().type != Type.END) {
             throw new ExpressionException("表达式存在无法解析的内容：" + evaluator.peek().text);
@@ -150,7 +162,7 @@ public final class ExpressionEvaluator {
             throw new ExpressionException("表达式包含非法字符：" + c);
         }
         list.add(new Token(Type.END, ""));
-        return list;
+        return Collections.unmodifiableList(list);
     }
 
     // ---------------- 语法分析 + 求值 ----------------
