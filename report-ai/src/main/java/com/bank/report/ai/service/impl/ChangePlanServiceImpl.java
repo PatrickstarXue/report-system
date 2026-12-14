@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.util.*;
 
@@ -61,11 +63,14 @@ public class ChangePlanServiceImpl implements ChangePlanService {
         String summary = moduleName(moduleId) + "：现有字段 " + fieldCount(moduleId)
                 + " 个、校验规则 " + ruleCount(moduleId) + " 条";
 
+        String docText = truncate(document, 8000);
         Map<String, Object> vars = new HashMap<>();
-        vars.put("document", truncate(document, 8000));
+        vars.put("document", docText);
         vars.put("current", current);
 
-        SceneResultVO vo = support.run(SCENE, moduleId + "|" + today(), vars, summary, null);
+        // bizId 纳入文档指纹：同一天同一模块的不同发文节选不再互相覆盖缓存
+        String bizId = moduleId + "|" + today() + "|" + fingerprint(docText);
+        SceneResultVO vo = support.run(SCENE, bizId, vars, summary, null);
         if (vo.isExists() && StringUtils.hasText(vo.getContent())) {
             List<Map<String, Object>> plans = parsePlans(vo.getContent());
             if (!plans.isEmpty()) {
@@ -81,6 +86,19 @@ public class ChangePlanServiceImpl implements ChangePlanService {
 
     private String today() {
         return java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    /** 文档内容指纹（SHA-256 前 16 位），用于区分同一模块不同发文节选的缓存 */
+    private static String fingerprint(String text) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest((text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", digest[i]));
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(text == null ? 0 : text.hashCode());
+        }
     }
 
     @Override

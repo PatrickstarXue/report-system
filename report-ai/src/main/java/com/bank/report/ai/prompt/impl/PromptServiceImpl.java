@@ -3,6 +3,8 @@ package com.bank.report.ai.prompt.impl;
 import com.bank.report.ai.prompt.DefaultPrompts;
 import com.bank.report.ai.prompt.PromptService;
 import com.bank.report.ai.prompt.PromptTemplate;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,18 +12,25 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
 public class PromptServiceImpl implements PromptService {
 
+    /** 提示词是低频配置数据：进程内短 TTL 缓存，避免每次对话都查 SYS_AI_PROMPT */
+    private static final Cache<String, PromptTemplate> PROMPT_CACHE = Caffeine.newBuilder()
+            .maximumSize(64).expireAfterWrite(2, TimeUnit.MINUTES).build();
+
     @Autowired private JdbcTemplate jdbcTemplate;
 
     @Override
     public PromptTemplate current(String scene) {
-        if (!StringUtils.hasText(scene)) {
-            return DefaultPrompts.of("general");
-        }
+        String key = StringUtils.hasText(scene) ? scene.trim() : "general";
+        return PROMPT_CACHE.get(key, k -> loadCurrent(k));
+    }
+
+    private PromptTemplate loadCurrent(String scene) {
         PromptTemplate fromDb = loadFromDb(scene);
         if (fromDb != null) return fromDb;
 
