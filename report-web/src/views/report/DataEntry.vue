@@ -112,6 +112,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { loadModels as loadModelRows } from '../../utils/meta'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || ''
@@ -151,7 +152,7 @@ async function loadBatch() {
   batch.value = (await request.get(`/report/batch/${batchId.value}`)).data
 }
 async function loadModels() {
-  const all = (await request.get('/meta/model/list')).data || []
+  const all = (await loadModelRows()) || []
   models.value = all.filter(m => m.status === 1 && m.moduleId === (batch.value?.moduleId || moduleId))
   const preferred = route.query.modelId
   modelId.value = models.value.some(m => m.id === preferred) ? preferred : (models.value.length ? models.value[0].id : '')

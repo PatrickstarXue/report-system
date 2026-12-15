@@ -2,7 +2,9 @@
 -- 国产信创银行综合报送系统 - 通用报送核心服务 DDL（达梦 DM8）
 -- 数据库名(DB_NAME): REPORT_SYS    实例名(INSTANCE_NAME): REPORT_SYS
 -- 连接用户/Schema: RSFITOPR
--- 覆盖：报送批次、状态流水、差错明细、数据变更、文件元数据
+-- 覆盖：报送批次、状态流水、数据变更
+-- 说明：SYS_REPORT_ERROR 由 25_monitor_alert_init_dm8.sql 唯一定义；
+--       SYS_FILE_META 由 24_file_manage_init_dm8.sql 唯一定义。
 -- 注意：DM8 中 VARCHAR 长度按字节计算，中文需按 3 倍预留
 -- 请以 RSFITOPR 用户执行本脚本
 -- ============================================================
@@ -57,29 +59,7 @@ CREATE TABLE SYS_REPORT_STATUS (
 COMMENT ON TABLE SYS_REPORT_STATUS IS '报送状态流转流水';
 CREATE INDEX IDX_REPORT_STATUS_BATCH ON SYS_REPORT_STATUS (BATCH_ID, CREATE_TIME);
 
--- ---------- 3. 差错明细表 ----------
-DROP TABLE IF EXISTS SYS_REPORT_ERROR;
-CREATE TABLE SYS_REPORT_ERROR (
-    ID              VARCHAR(32)  NOT NULL,
-    BATCH_ID        VARCHAR(32)  NOT NULL,
-    DATA_ID         VARCHAR(64),
-    MODEL_ID        VARCHAR(32),
-    RULE_ID         VARCHAR(32),
-    FIELD_CODE      VARCHAR(64),
-    ERROR_LEVEL     VARCHAR(16),
-    ERROR_MSG       VARCHAR(1000),
-    STATUS          VARCHAR(16)  DEFAULT 'OPEN',
-    RESOLVE_BY      VARCHAR(32),
-    RESOLVE_TIME    TIMESTAMP,
-    CREATE_BY       VARCHAR(32),
-    CREATE_TIME     TIMESTAMP,
-    DELETED         INTEGER      DEFAULT 0,
-    PRIMARY KEY (ID)
-);
-COMMENT ON TABLE SYS_REPORT_ERROR IS '报送差错明细表';
-CREATE INDEX IDX_REPORT_ERROR_BATCH ON SYS_REPORT_ERROR (BATCH_ID, STATUS);
-
--- ---------- 4. 数据变更记录表 ----------
+-- ---------- 3. 数据变更记录表 ----------
 DROP TABLE IF EXISTS SYS_DATA_CHANGE;
 CREATE TABLE SYS_DATA_CHANGE (
     ID              VARCHAR(32)  NOT NULL,
@@ -97,22 +77,3 @@ CREATE TABLE SYS_DATA_CHANGE (
 COMMENT ON TABLE SYS_DATA_CHANGE IS '报送数据变更记录';
 CREATE INDEX IDX_DATA_CHANGE_BATCH ON SYS_DATA_CHANGE (BATCH_ID, CREATE_TIME);
 
--- ---------- 5. 文件元数据表 ----------
-DROP TABLE IF EXISTS SYS_FILE_META;
-CREATE TABLE SYS_FILE_META (
-    ID              VARCHAR(32)  NOT NULL,
-    BATCH_ID        VARCHAR(32),
-    FILE_NAME       VARCHAR(200) NOT NULL,
-    FILE_FORMAT     VARCHAR(16),
-    FILE_PATH       VARCHAR(500),
-    FILE_SIZE       BIGINT       DEFAULT 0,
-    SM3             VARCHAR(64),
-    FILE_TYPE       VARCHAR(32),
-    STATUS          VARCHAR(16)  DEFAULT 'GENERATED',
-    CREATE_BY       VARCHAR(32),
-    CREATE_TIME     TIMESTAMP,
-    DELETED         INTEGER      DEFAULT 0,
-    PRIMARY KEY (ID)
-);
-COMMENT ON TABLE SYS_FILE_META IS '报送文件元数据表';
-CREATE INDEX IDX_FILE_META_BATCH ON SYS_FILE_META (BATCH_ID, CREATE_TIME);

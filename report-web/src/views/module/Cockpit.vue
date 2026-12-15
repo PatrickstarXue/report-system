@@ -126,6 +126,8 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import request from '../../utils/request'
+import { loadModels as loadModelRows } from '../../utils/meta'
+import { calcPeriod } from '../../utils/period'
 
 const route = useRoute(), router = useRouter()
 const moduleId = ref(route.query.moduleId || sessionStorage.getItem('activeModuleId') || '')
@@ -223,18 +225,6 @@ function barWidth(n) {
   const max = Math.max(1, ...topFailed.value.map(r => r.errorCount))
   return Math.round(n * 100 / max) + '%'
 }
-function calcPeriod(cycle) {
-  const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1
-  const ymd = d => '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0')
-  if (cycle === 'DAILY') return ymd(new Date(y, m - 1, now.getDate() - 1))
-  if (cycle === 'QUARTERLY') {
-    const q = Math.ceil(m / 3), endMonth = q === 1 ? 12 : (q - 1) * 3, yy = q === 1 ? y - 1 : y
-    return ymd(new Date(yy, endMonth, 0))
-  }
-  if (cycle === 'YEARLY') return ymd(new Date(y - 1, 11, 31))
-  return ymd(new Date(y, m - 1, 0))
-}
-
 async function load() {
   if (!moduleId.value) return
   loading.value = true
@@ -243,11 +233,11 @@ async function load() {
     const [wbRes, configRes, modelRes] = await Promise.all([
       request.get('/portal/module/id/' + moduleId.value + '/workbench'),
       request.get('/meta/module/page', { params: { pageNum: 1, pageSize: 200 } }),
-      request.get('/meta/model/list', { params: { parentField: 'moduleId', parentValue: moduleId.value } })
+      loadModelRows({ parentField: 'moduleId', parentValue: moduleId.value })
     ])
     moduleInfo.value = wbRes.data || {}
     moduleConfig.value = (configRes.data?.records || []).find(m => m.id === moduleId.value) || {}
-    reportCount.value = (modelRes.data || []).length
+    reportCount.value = (modelRes || []).length
     period.value = calcPeriod(moduleInfo.value.reportCycle)
   } catch (e) { error.value = e?.message || '模块信息加载失败' }
 

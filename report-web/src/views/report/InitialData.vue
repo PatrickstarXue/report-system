@@ -65,6 +65,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '../../utils/request'
+import { loadModels as loadModelRows, loadOrgTree } from '../../utils/meta'
 import FilterConditions from '../../components/FilterConditions.vue'
 
 const route = useRoute()
@@ -137,13 +138,13 @@ async function openCompare() {
 async function loadModels() {
   try {
     const p = moduleId ? { parentField: 'moduleId', parentValue: moduleId } : {}
-    const list = (await request.get('/meta/model/list', { params: p })).data || []
+    const list = (await loadModelRows(p)) || []
     modelOptions.value = list.filter(m => m.status === 1 && m.dataLayer === 'GBASE')
   } catch { modelOptions.value = [] }
 }
 
 async function loadOrgs() {
-  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  try { orgTree.value = (await loadOrgTree()) || [] }
   catch { orgTree.value = [] }
 }
 

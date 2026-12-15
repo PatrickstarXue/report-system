@@ -209,6 +209,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
 import { notifyTodoChanged, onTodoChanged } from '../../utils/todoBus'
+import { loadModels as loadModelRows, loadOrgTree } from '../../utils/meta'
+import { periodRangeParams } from '../../utils/period'
 
 const route = useRoute()
 const router = useRouter()
@@ -291,8 +293,7 @@ async function load() {
   query.stage = stage.value
   query.modelName = filters.modelName || undefined
   query.orgName = filters.orgName || undefined
-  query.periodStart = filters.periodRange?.[0] || undefined
-  query.periodEnd = filters.periodRange?.[1] || undefined
+  Object.assign(query, periodRangeParams(filters.periodRange, undefined))
   loading.value = true
   try {
     const res = await request.get('/workflow/task/page', { params: query })
@@ -317,14 +318,14 @@ function onStageChange() { query.pageNum = 1; load() }
 function onSizeChange() { query.pageNum = 1; load() }
 
 async function loadOrgs() {
-  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  try { orgTree.value = (await loadOrgTree()) || [] }
   catch { orgTree.value = [] }
 }
 
 async function loadModels() {
   try {
     const params = moduleId.value ? { parentField: 'moduleId', parentValue: moduleId.value } : {}
-    const list = (await request.get('/meta/model/list', { params })).data || []
+    const list = (await loadModelRows(params)) || []
     modelOptions.value = list.filter(m => m.status === 1).map(m => ({ id: m.id, modelName: m.modelName }))
   } catch { modelOptions.value = [] }
 }
