@@ -6,7 +6,7 @@ import com.bank.report.ai.dto.BriefVO;
 import com.bank.report.ai.service.AiService;
 import com.bank.report.ai.service.BriefService;
 import com.bank.report.ai.service.InsightService;
-import com.bank.report.ai.util.PeriodUtil;
+import com.bank.report.common.util.PeriodUtil;
 import com.bank.report.common.security.LoginUser;
 import com.bank.report.common.security.UserContext;
 import lombok.extern.slf4j.Slf4j;

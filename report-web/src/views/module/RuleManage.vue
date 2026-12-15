@@ -125,6 +125,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { loadModels as loadModelRows } from '../../utils/meta'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
@@ -156,10 +157,10 @@ async function load() {
   try {
     const [r, m] = await Promise.all([
       request.get('/meta/rule/list', { params: { parentField: 'moduleId', parentValue: moduleId } }),
-      request.get('/meta/model/list', { params: { parentField: 'moduleId', parentValue: moduleId } })
+      loadModelRows({ parentField: 'moduleId', parentValue: moduleId })
     ])
     rules.value = r.data || []
-    models.value = m.data || []
+    models.value = m || []
   } finally { loading.value = false }
 }
 function apply() { /* 本地筛选，computed 已生效 */ }

@@ -47,6 +47,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '../../utils/request'
+import { loadModels as loadModelRows } from '../../utils/meta'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || ''
@@ -94,10 +95,8 @@ async function compare() {
 
 onMounted(async () => {
   try {
-    const res = await request.get('/meta/model/list', {
-      params: moduleId ? { parentField: 'moduleId', parentValue: moduleId } : {}
-    })
-    models.value = (res.data || []).filter(m => m.status === 1)
+    const list = (await loadModelRows(moduleId ? { parentField: 'moduleId', parentValue: moduleId } : {})) || []
+    models.value = list.filter(m => m.status === 1)
   } catch { models.value = [] }
 })
 </script>

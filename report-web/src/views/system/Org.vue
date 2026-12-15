@@ -49,6 +49,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { loadOrgTree, refreshOrgTree } from '../../utils/meta'
 
 const tree = ref([])
 const dialog = ref(false)
@@ -61,8 +62,7 @@ const rules = {
 }
 
 async function load() {
-  const res = await request.get('/system/org/tree')
-  tree.value = res.data
+  tree.value = (await loadOrgTree()) || []
 }
 function reset() { Object.assign(form, { id: '', parentId: '0', orgCode: '', orgName: '', orgType: '', sortNo: 0, status: 1 }) }
 function openAdd(parent) { reset(); if (parent) form.parentId = parent.id; dialog.value = true }
@@ -70,11 +70,13 @@ function openEdit(row) { reset(); Object.assign(form, row); dialog.value = true 
 async function save() {
   await formRef.value.validate()
   await request.post('/system/org', form)
+  refreshOrgTree()
   ElMessage.success('保存成功'); dialog.value = false; load()
 }
 async function remove(row) {
   await ElMessageBox.confirm(`确认删除机构「${row.orgName}」？`, '提示', { type: 'warning' })
   await request.delete('/system/org/' + row.id)
+  refreshOrgTree()
   ElMessage.success('删除成功'); load()
 }
 onMounted(load)

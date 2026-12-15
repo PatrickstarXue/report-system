@@ -103,6 +103,8 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
 import { notifyTodoChanged } from '../../utils/todoBus'
+import { loadOrgTree } from '../../utils/meta'
+import { periodRangeParams } from '../../utils/period'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
@@ -113,8 +115,7 @@ const query = reactive({ moduleId, modelName: '', periodStart: '', periodEnd: ''
 
 async function load(page) {
   if (page) query.pageNum = page
-  query.periodStart = periodRange.value?.[0] || ''
-  query.periodEnd = periodRange.value?.[1] || ''
+  Object.assign(query, periodRangeParams(periodRange.value))
   loading.value = true
   try {
     const res = await request.get('/report/reapply/page', { params: query })
@@ -180,7 +181,7 @@ async function openFlow(row) {
 }
 
 async function loadOrgs() {
-  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  try { orgTree.value = (await loadOrgTree()) || [] }
   catch { orgTree.value = [] }
 }
 onMounted(() => { load(); loadOrgs() })

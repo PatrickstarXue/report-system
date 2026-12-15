@@ -66,7 +66,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
-import { loadModuleOptions } from '../../utils/meta'
+import { loadModuleOptions, loadModels as loadModelRows } from '../../utils/meta'
 
 const list = ref([]), models = ref([]), modules = ref([]), loading = ref(false)
 const filterModuleId = ref('')
@@ -90,7 +90,7 @@ async function syncLegacy() {
   ElMessage.success(`已补登 ${r.data.synced} 个存量过程`)
   load()
 }
-async function loadModels() { models.value = (await request.get('/meta/model/list')).data || [] }
+async function loadModels() { models.value = (await loadModelRows()) || [] }
 const modelName = id => models.value.find(m => m.id === id)?.modelName || ''
 function openAdd() { Object.assign(form, blank()); dialog.value = true }
 function openEdit(row) { Object.assign(form, blank(), row); dialog.value = true }

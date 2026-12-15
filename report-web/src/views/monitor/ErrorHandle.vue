@@ -253,6 +253,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { loadModels as loadModelRows } from '../../utils/meta'
 
 const types = [
   { value: 'DATA', label: '数据差错' },
@@ -357,8 +358,7 @@ async function onModuleChange(id) {
   form.modelId = ''
   models.value = []
   if (!id) return
-  const res = await request.get('/meta/model/list', { params: { moduleId: id } })
-  models.value = res.data || []
+  models.value = (await loadModelRows({ moduleId: id })) || []
 }
 
 async function doCreate() {

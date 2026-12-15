@@ -46,6 +46,8 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import request from '../../utils/request'
+import { loadModels as loadModelRows, loadOrgTree } from '../../utils/meta'
+import { periodRangeParams } from '../../utils/period'
 import FilterConditions from '../../components/FilterConditions.vue'
 
 const route = useRoute()
@@ -58,24 +60,23 @@ const query = reactive({ moduleId, modelId: '', periodStart: '', periodEnd: '', 
 const validFilters = () => filters.value.filter(c => c.field && (['EMPTY', 'NEMPTY'].includes(c.op) || String(c.value ?? '').trim() !== ''))
 
 async function loadOrgs() {
-  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  try { orgTree.value = (await loadOrgTree()) || [] }
   catch { orgTree.value = [] }
 }
 async function loadBase() {
   loadOrgs()
   if (!moduleId) return
   const [all, permitted] = await Promise.all([
-    request.get('/meta/model/list', { params: { parentField: 'moduleId', parentValue: moduleId } }),
+    loadModelRows({ parentField: 'moduleId', parentValue: moduleId }),
     request.get('/system/model-permission/my-models', { params: { action: 'QUERY' } })
   ])
   const ids = new Set(permitted.data || [])
-  models.value = (all.data || []).filter(m => m.status === 1 && ids.has(m.id))
+  models.value = (all || []).filter(m => m.status === 1 && ids.has(m.id))
   if (models.value.length) { query.modelId = models.value[0].id; await load() }
 }
 async function load() {
   if (!query.modelId) return
-  query.periodStart = periodRange.value?.[0] || ''
-  query.periodEnd = periodRange.value?.[1] || ''
+  Object.assign(query, periodRangeParams(periodRange.value))
   loading.value = true
   try {
     const res = await request.post('/report/data/query', { ...query, filters: validFilters() })

@@ -87,6 +87,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { loadOrgTree } from '../../utils/meta'
 
 const list = ref([]), total = ref(0), loading = ref(false)
 const query = reactive({ username: '', realName: '', status: 1, pageNum: 1, pageSize: 10 })
@@ -111,7 +112,7 @@ async function load(page) {
   } finally { loading.value = false }
 }
 async function loadMeta() {
-  try { orgTree.value = (await request.get('/system/org/tree')).data || [] }
+  try { orgTree.value = (await loadOrgTree()) || [] }
   catch { orgTree.value = [] }
 }
 async function loadRoles(page) {

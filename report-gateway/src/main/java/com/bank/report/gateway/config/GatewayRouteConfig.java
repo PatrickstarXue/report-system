@@ -39,16 +39,17 @@ public class GatewayRouteConfig {
                         "/api/system/role/**",
                         "/api/system/dict/**", "/api/system/dict-data/**",
                         "/api/system/audit/**").uri(sysUri))
-                // 表级权限仍留在单体（依赖元数据，P3 时并入 report-meta）
+                // 表级权限归属 report-data（唯一实现，其他服务不再暴露同名接口）
                 .route("sys-model-perm", r -> r.path("/api/system/model-permission/**")
                         .uri(env.getProperty("report.route.data-uri", "lb://report-data")))
                 // 元数据配置
                 .route("meta", r -> r.path("/api/meta/**").uri(metaUri))
-                // 报送数据 + 校验 + 调度 + 文件 + 监控预警 + 数据仓库策略
+                // 报送数据 + 重报 + 生成 + 校验 + 调度 + 文件 + 监控预警 + 数据仓库策略
+                // 归属 report-data：这些前缀的 Controller/ServiceImpl 只保留一份
                 .route("data", r -> r.path("/api/report/**", "/api/validation/**",
                         "/api/schedule/**", "/api/file/**", "/api/monitor/**",
                         "/api/datawarehouse/**", "/api/message/**").uri(dataUri))
-                // 审批流
+                // 审批流归属 report-wf：实例/任务接口只保留一份实现
                 .route("wf", r -> r.path("/api/workflow/**").uri(wfUri))
                 // 门户与菜单
                 .route("portal", r -> r.path("/api/portal/**").uri(portalUri))

@@ -171,6 +171,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { loadModels as loadModelRows } from '../../utils/meta'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
@@ -338,8 +339,7 @@ async function loadPeriods() {
 
 async function loadModels() {
   if (!moduleId) return
-  const res = await request.get('/meta/model/list', { params: { parentField: 'moduleId', parentValue: moduleId } })
-  models.value = res.data || []
+  models.value = (await loadModelRows({ parentField: 'moduleId', parentValue: moduleId })) || []
 }
 
 async function loadResults(page) {

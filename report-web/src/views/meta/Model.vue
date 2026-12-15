@@ -58,7 +58,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '../../utils/request'
-import { loadModuleOptions } from '../../utils/meta'
+import { loadModuleOptions, loadModels as loadModelRows, refreshModels } from '../../utils/meta'
 
 const list = ref([]), modules = ref([]), loading = ref(false), filterModuleId = ref('')
 const dialog = ref(false), formRef = ref()
@@ -79,17 +79,19 @@ function onModule() {
 async function load() {
   loading.value = true
   const params = filterModuleId.value ? { parentField: 'moduleId', parentValue: filterModuleId.value } : {}
-  try { list.value = (await request.get('/meta/model/list', { params })).data || [] } finally { loading.value = false }
+  try { list.value = (await loadModelRows(params)) || [] } finally { loading.value = false }
 }
 function openAdd() { Object.assign(form, blank()); dialog.value = true }
 async function save() {
   await formRef.value.validate()
   const shortName = modules.value.find(x => x.value === form.moduleId)?.shortName
   await request.post('/meta/model/create', { model: { ...form }, shortName })
+  refreshModels()
   ElMessage.success('新增成功，物理表已建立'); dialog.value = false; load()
 }
 async function toggle(row, val) {
   await request.post('/meta/model', { ...row, status: val ? 1 : 0 })
+  refreshModels()
   row.status = val ? 1 : 0
   ElMessage.success('状态已更新')
 }

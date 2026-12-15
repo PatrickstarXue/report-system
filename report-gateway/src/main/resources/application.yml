@@ -7,15 +7,12 @@ spring:
     name: report-gateway
   cloud:
     nacos:
+      server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      username: ${NACOS_USER:nacos}
+      password: ${NACOS_PASSWORD:nacos}
       discovery:
-        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
-        username: ${NACOS_USER:nacos}
-        password: ${NACOS_PASSWORD:nacos}
         fail-fast: ${NACOS_FAIL_FAST:false}
       config:
-        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
-        username: ${NACOS_USER:nacos}
-        password: ${NACOS_PASSWORD:nacos}
         file-extension: yml
   config:
     import:

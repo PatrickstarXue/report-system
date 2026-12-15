@@ -67,7 +67,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '../../utils/request'
-import { loadModuleOptions } from '../../utils/meta'
+import { loadModuleOptions, loadModels as loadModelRows } from '../../utils/meta'
 
 const modules = ref([]), reportModels = ref([]), list = ref([]), loading = ref(false)
 const moduleId = ref(''), modelId = ref('')
@@ -88,7 +88,7 @@ async function onModule() {
   modelId.value = ''
   list.value = []
   if (!moduleId.value) { reportModels.value = []; return }
-  reportModels.value = (await request.get('/meta/model/list', { params: { parentField: 'moduleId', parentValue: moduleId.value } })).data || []
+  reportModels.value = (await loadModelRows({ parentField: 'moduleId', parentValue: moduleId.value })) || []
 }
 function openAdd() { editing.value = false; Object.assign(form, blank()); dialog.value = true }
 function openEdit(row) {
