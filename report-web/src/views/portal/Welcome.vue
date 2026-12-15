@@ -69,6 +69,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '../../utils/request'
+import { loadTodoCounts, loadPendingTodos } from '../../utils/todo'
 
 const router = useRouter()
 const modules = ref([])
@@ -117,10 +118,11 @@ function openTodo(t) {
 async function load() {
   loading.value = true
   try {
-    const [menuRes, modelRes, todoRes] = await Promise.all([
+    const [menuRes, modelRes, todoPage, todoCounts] = await Promise.all([
       request.get('/portal/map'),
       request.get('/system/model-permission/my-models'),
-      request.get('/workflow/task/page', { params: { status: 'PENDING', pageNum: 1, pageSize: 6 } })
+      loadPendingTodos({ status: 'PENDING', pageNum: 1, pageSize: 6 }),
+      loadTodoCounts()
     ])
     const list = []
     for (const cat of (menuRes.data?.categories || [])) {
@@ -133,8 +135,8 @@ async function load() {
     modules.value = list
     stats.value[0].value = list.length
     stats.value[1].value = (modelRes.data || []).length
-    stats.value[2].value = todoRes.data?.total || 0
-    todos.value = todoRes.data?.records || []
+    stats.value[2].value = todoCounts.total || 0
+    todos.value = todoPage.records || []
   } catch (e) {
     modules.value = []
     todos.value = []

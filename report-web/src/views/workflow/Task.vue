@@ -206,6 +206,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
 import { notifyTodoChanged, onTodoChanged } from '../../utils/todoBus'
+import { loadTodoCounts, loadPendingTodos } from '../../utils/todo'
 import { loadModels as loadModelRows } from '../../utils/meta'
 import { periodRangeParams } from '../../utils/period'
 import OrgTreeSelect from '../../components/OrgTreeSelect.vue'
@@ -220,11 +221,8 @@ const isDone = computed(() => tab.value === 'done')
 const stage = ref(route.query.stage === 'REVIEW' ? 'REVIEW' : 'OPERATE')
 const stageCounts = ref({ total: 0, operate: 0, review: 0 })
 async function loadStageCounts() {
-  try {
-    const mid = moduleId.value || sessionStorage.getItem('activeModuleId') || ''
-    const res = await request.get('/workflow/task/counts', { params: mid && !['system','schedule','meta','monitor','menu-message-center','overview'].includes(mid) ? { moduleId: mid } : {} })
-    stageCounts.value = res.data || { total: 0, operate: 0, review: 0 }
-  } catch { stageCounts.value = { total: 0, operate: 0, review: 0 } }
+  const mid = moduleId.value || sessionStorage.getItem('activeModuleId') || ''
+  stageCounts.value = await loadTodoCounts(mid)
 }
 const list = ref([])
 const total = ref(0)
@@ -294,9 +292,9 @@ async function load() {
   Object.assign(query, periodRangeParams(filters.periodRange, undefined))
   loading.value = true
   try {
-    const res = await request.get('/workflow/task/page', { params: query })
-    list.value = res.data.records || []
-    total.value = res.data.total || 0
+    const page = await loadPendingTodos(query)
+    list.value = page.records || []
+    total.value = page.total || 0
     selected.value = []
   } catch (e) {
     list.value = []
