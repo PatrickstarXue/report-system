@@ -26,7 +26,7 @@ COPY report-common-web report-common-web
 COPY report-common-db report-common-db
 COPY ${MODULE} ${MODULE}
 
-RUN mvn -B -q -DskipTests package -pl ${MODULE} -am
+RUN mvn -B -q package -pl ${MODULE} -am
 
 FROM ${RUNTIME_IMAGE}
 ARG MODULE
