@@ -1,6 +1,8 @@
 package com.bank.report.system.portal.service.impl;
 
 import com.bank.report.common.api.meta.MetaLookupApi;
+import com.bank.report.common.constant.AiQueryConstants;
+import com.bank.report.common.util.OverviewClassifier;
 import com.bank.report.common.security.LoginUser;
 import com.bank.report.common.security.UserContext;
 import com.bank.report.system.portal.dto.PortalOverviewVO;
@@ -106,21 +108,19 @@ public class PortalOverviewServiceImpl implements PortalOverviewService {
         return m;
     }
 
-    /** 按节点判定单张表进度：生成后进入经办，经办通过进入审批，流程结束为已完成 */
+    /** 按节点判定单张表进度，口径收敛于 report-common 的 OverviewClassifier */
     private void classify(PortalOverviewVO.ModuleVO m, WfState wf, String gen) {
-        if (wf != null && "APPROVED".equals(wf.status)) { m.setCompletedCount(m.getCompletedCount() + 1); return; }
-        if (wf != null && "RUNNING".equals(wf.status)) {
-            if (com.bank.report.system.workflow.service.impl.ModuleWfConfigServiceImpl.OPERATOR_NODE_CODE.equals(wf.nodeCode)) {
-                m.setOperatingCount(m.getOperatingCount() + 1);
-            } else {
-                m.setReviewingCount(m.getReviewingCount() + 1);
-            }
-            return;
+        OverviewClassifier.Bucket b = OverviewClassifier.classify(
+                wf == null ? null : wf.status, wf == null ? null : wf.nodeCode,
+                gen, AiQueryConstants.OPERATOR_NODE_CODE);
+        switch (b) {
+            case COMPLETED: m.setCompletedCount(m.getCompletedCount() + 1); break;
+            case OPERATING: m.setOperatingCount(m.getOperatingCount() + 1); break;
+            case REVIEWING: m.setReviewingCount(m.getReviewingCount() + 1); break;
+            case FAILED: m.setFailedCount(m.getFailedCount() + 1); break;
+            case GENERATED: m.setGeneratedCount(m.getGeneratedCount() + 1); break;
+            default: break;
         }
-        if ("FAILED".equals(gen)) { m.setFailedCount(m.getFailedCount() + 1); return; }
-        if ("COMPLETED".equals(gen)) { m.setGeneratedCount(m.getGeneratedCount() + 1); return; }
-        // REJECTED/CANCELED 视为生成中待重报，纳入进行中
-        if (wf != null) { m.setGeneratedCount(m.getGeneratedCount() + 1); return; }
     }
 
     private void finalizeStatus(PortalOverviewVO.ModuleVO m) {

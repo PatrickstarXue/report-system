@@ -1,5 +1,6 @@
 package com.bank.report.ai.service.impl;
 
+import com.bank.report.common.constant.AiQueryConstants;
 import com.bank.report.ai.dto.SceneResultVO;
 import com.bank.report.ai.service.ValidationAiService;
 import lombok.extern.slf4j.Slf4j;
@@ -34,8 +35,8 @@ public class ValidationAiServiceImpl implements ValidationAiService {
                 "SELECT r.MODEL_ID AS MODEL_ID, m.MODEL_NAME AS MODEL_NAME, r.PERIOD AS PERIOD,"
                         + " COUNT(*) AS FAIL_COUNT,"
                         + " SUM(CASE WHEN r.ERROR_LEVEL = 'ERROR' THEN 1 ELSE 0 END) AS ERROR_COUNT"
-                        + " FROM SYS_VALIDATION_RESULT r"
-                        + " LEFT JOIN SYS_META_MODEL m ON m.ID = r.MODEL_ID"
+                        + " FROM " + AiQueryConstants.T_VALIDATION_RESULT + " r"
+                        + " LEFT JOIN " + AiQueryConstants.T_META_MODEL + " m ON m.ID = r.MODEL_ID"
                         + " WHERE r.DELETED = 0 AND r.PERIOD IS NOT NULL"
                         + " GROUP BY r.MODEL_ID, m.MODEL_NAME, r.PERIOD"
                         + " ORDER BY r.PERIOD DESC, FAIL_COUNT DESC");
@@ -78,7 +79,7 @@ public class ValidationAiServiceImpl implements ValidationAiService {
 
     private String modelName(String modelId) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT MODEL_NAME FROM SYS_META_MODEL WHERE ID = ?", modelId);
+                "SELECT MODEL_NAME FROM " + AiQueryConstants.T_META_MODEL + " WHERE ID = ?", modelId);
         if (list.isEmpty()) return modelId;
         Object name = list.get(0).get("MODEL_NAME");
         return name == null ? modelId : String.valueOf(name);
@@ -91,7 +92,7 @@ public class ValidationAiServiceImpl implements ValidationAiService {
                         + " MAX(ERROR_LEVEL) AS ERROR_LEVEL, MAX(ERROR_MSG) AS ERROR_MSG,"
                         + " MAX(SUGGESTION) AS SUGGESTION, MAX(FIELD_CODE) AS FIELD_CODE,"
                         + " COUNT(*) AS FAIL_COUNT"
-                        + " FROM SYS_VALIDATION_RESULT"
+                        + " FROM " + AiQueryConstants.T_VALIDATION_RESULT
                         + " WHERE DELETED = 0 AND MODEL_ID = ? AND PERIOD = ?"
                         + " GROUP BY RULE_CODE"
                         + " ORDER BY COUNT(*) DESC", modelId, period);
@@ -100,7 +101,7 @@ public class ValidationAiServiceImpl implements ValidationAiService {
         for (Map<String, Object> g : groups) {
             Object code = g.get("RULE_CODE");
             g.put("SAMPLES", code == null ? Collections.emptyList() : jdbcTemplate.queryForList(
-                    "SELECT ROW_NO, FIELD_CODE, FIELD_VALUE, ERROR_MSG FROM SYS_VALIDATION_RESULT"
+                    "SELECT ROW_NO, FIELD_CODE, FIELD_VALUE, ERROR_MSG FROM " + AiQueryConstants.T_VALIDATION_RESULT
                             + " WHERE DELETED = 0 AND MODEL_ID = ? AND PERIOD = ? AND RULE_CODE = ?"
                             + " ORDER BY ROW_NO", modelId, period, String.valueOf(code)));
             List<Map<String, Object>> samples = (List<Map<String, Object>>) g.get("SAMPLES");
