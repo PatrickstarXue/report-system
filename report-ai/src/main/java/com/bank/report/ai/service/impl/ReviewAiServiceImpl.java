@@ -1,5 +1,6 @@
 package com.bank.report.ai.service.impl;
 
+import com.bank.report.common.constant.AiQueryConstants;
 import com.bank.report.ai.dto.SceneResultVO;
 import com.bank.report.ai.service.ReviewAiService;
 import lombok.extern.slf4j.Slf4j;
@@ -32,8 +33,8 @@ public class ReviewAiServiceImpl implements ReviewAiService {
         return jdbcTemplate.queryForList(
                 "SELECT g.MODEL_ID AS MODEL_ID, m.MODEL_NAME AS MODEL_NAME, g.PERIOD AS PERIOD,"
                         + " g.STATUS AS GEN_STATUS, g.ROW_CNT AS ROW_CNT"
-                        + " FROM SYS_REPORT_GENERATION g"
-                        + " LEFT JOIN SYS_META_MODEL m ON m.ID = g.MODEL_ID"
+                        + " FROM " + AiQueryConstants.T_REPORT_GENERATION + " g"
+                        + " LEFT JOIN " + AiQueryConstants.T_META_MODEL + " m ON m.ID = g.MODEL_ID"
                         + " WHERE g.DELETED = 0"
                         + " ORDER BY g.PERIOD DESC, m.MODEL_NAME");
     }
@@ -73,7 +74,7 @@ public class ReviewAiServiceImpl implements ReviewAiService {
 
     private String modelName(String modelId) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT MODEL_NAME FROM SYS_META_MODEL WHERE ID = ?", modelId);
+                "SELECT MODEL_NAME FROM " + AiQueryConstants.T_META_MODEL + " WHERE ID = ?", modelId);
         if (list.isEmpty()) return modelId;
         Object name = list.get(0).get("MODEL_NAME");
         return name == null ? modelId : String.valueOf(name);
@@ -99,11 +100,11 @@ public class ReviewAiServiceImpl implements ReviewAiService {
             String instanceId = String.valueOf(instance.get("ID"));
             detail.put("tasks", jdbcTemplate.queryForList(
                     "SELECT NODE_NAME, ASSIGNEE_NAME, STATUS, CREATE_TIME, APPROVE_TIME"
-                            + " FROM SYS_WF_TASK WHERE INSTANCE_ID = ? AND DELETED = 0 ORDER BY SORT_NO",
+                            + " FROM " + AiQueryConstants.T_WF_TASK + " WHERE INSTANCE_ID = ? AND DELETED = 0 ORDER BY SORT_NO",
                     instanceId));
             detail.put("opinions", jdbcTemplate.queryForList(
                     "SELECT NODE_NAME, APPROVER_NAME, RESULT, OPINION, CREATE_TIME"
-                            + " FROM SYS_WF_OPINION WHERE INSTANCE_ID = ? ORDER BY CREATE_TIME",
+                            + " FROM " + AiQueryConstants.T_WF_OPINION + " WHERE INSTANCE_ID = ? ORDER BY CREATE_TIME",
                     instanceId));
         }
         return detail;
@@ -112,7 +113,7 @@ public class ReviewAiServiceImpl implements ReviewAiService {
     private Map<String, Object> generation(String modelId, String period) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
                 "SELECT STATUS, ROW_CNT, MESSAGE, VALIDATION_STATUS, START_TIME, END_TIME, COST_MS"
-                        + " FROM SYS_REPORT_GENERATION"
+                        + " FROM " + AiQueryConstants.T_REPORT_GENERATION
                         + " WHERE DELETED = 0 AND MODEL_ID = ? AND PERIOD = ?"
                         + " ORDER BY CREATE_TIME DESC", modelId, period);
         return list.isEmpty() ? null : list.get(0);
@@ -121,7 +122,7 @@ public class ReviewAiServiceImpl implements ReviewAiService {
     /** 该报表在当前期次之前最近的一个期次 */
     private String previousPeriod(String modelId, String period) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT MAX(PERIOD) AS PREV FROM SYS_REPORT_GENERATION"
+                "SELECT MAX(PERIOD) AS PREV FROM " + AiQueryConstants.T_REPORT_GENERATION
                         + " WHERE DELETED = 0 AND MODEL_ID = ? AND PERIOD < ?", modelId, period);
         if (list.isEmpty()) return null;
         Object prev = list.get(0).get("PREV");
@@ -130,7 +131,7 @@ public class ReviewAiServiceImpl implements ReviewAiService {
 
     private int failCount(String modelId, String period) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT COUNT(*) AS CNT FROM SYS_VALIDATION_RESULT"
+                "SELECT COUNT(*) AS CNT FROM " + AiQueryConstants.T_VALIDATION_RESULT
                         + " WHERE DELETED = 0 AND MODEL_ID = ? AND PERIOD = ?", modelId, period);
         return list.isEmpty() ? 0 : toInt(list.get(0).get("CNT"));
     }
@@ -138,7 +139,7 @@ public class ReviewAiServiceImpl implements ReviewAiService {
     private Map<String, Object> instance(String modelId, String period) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
                 "SELECT ID, STATUS, CURRENT_NODE_CODE, START_TIME, END_TIME, INITIATOR_NAME"
-                        + " FROM SYS_WF_INSTANCE"
+                        + " FROM " + AiQueryConstants.T_WF_INSTANCE
                         + " WHERE DELETED = 0 AND BIZ_TYPE = 'REPORT_GENERATION' AND BIZ_ID = ?"
                         + " ORDER BY START_TIME DESC", modelId + "|" + period);
         return list.isEmpty() ? null : list.get(0);

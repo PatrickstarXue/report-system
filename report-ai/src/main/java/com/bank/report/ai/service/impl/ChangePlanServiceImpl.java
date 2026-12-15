@@ -1,5 +1,6 @@
 package com.bank.report.ai.service.impl;
 
+import com.bank.report.common.constant.AiQueryConstants;
 import com.bank.report.ai.dto.SceneResultVO;
 import com.bank.report.ai.service.ChangePlanService;
 import com.bank.report.ai.util.IdGenerator;
@@ -37,7 +38,7 @@ public class ChangePlanServiceImpl implements ChangePlanService {
     @Override
     public List<Map<String, Object>> modules() {
         return jdbcTemplate.queryForList(
-                "SELECT ID, MODULE_CODE, MODULE_NAME, REGULATOR FROM SYS_META_MODULE"
+                "SELECT ID, MODULE_CODE, MODULE_NAME, REGULATOR FROM " + AiQueryConstants.T_META_MODULE
                         + " WHERE STATUS = 1 AND DELETED = 0 ORDER BY MODULE_CODE");
     }
 
@@ -114,7 +115,7 @@ public class ChangePlanServiceImpl implements ChangePlanService {
 
     private String moduleName(String moduleId) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT MODULE_NAME FROM SYS_META_MODULE WHERE ID = ?", moduleId);
+                "SELECT MODULE_NAME FROM " + AiQueryConstants.T_META_MODULE + " WHERE ID = ?", moduleId);
         if (list.isEmpty()) return moduleId;
         Object name = list.get(0).get("MODULE_NAME");
         return name == null ? moduleId : String.valueOf(name);
@@ -122,15 +123,15 @@ public class ChangePlanServiceImpl implements ChangePlanService {
 
     private int fieldCount(String moduleId) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT COUNT(*) AS CNT FROM SYS_META_FIELD f"
-                        + " JOIN SYS_META_MODEL m ON m.ID = f.MODEL_ID AND m.DELETED = 0"
+                "SELECT COUNT(*) AS CNT FROM " + AiQueryConstants.T_META_FIELD + " f"
+                        + " JOIN " + AiQueryConstants.T_META_MODEL + " m ON m.ID = f.MODEL_ID AND m.DELETED = 0"
                         + " WHERE f.DELETED = 0 AND m.MODULE_ID = ?", moduleId);
         return list.isEmpty() ? 0 : toInt(list.get(0).get("CNT"));
     }
 
     private int ruleCount(String moduleId) {
         List<Map<String, Object>> list = jdbcTemplate.queryForList(
-                "SELECT COUNT(*) AS CNT FROM SYS_META_RULE WHERE DELETED = 0 AND STATUS = 1 AND MODULE_ID = ?",
+                "SELECT COUNT(*) AS CNT FROM " + AiQueryConstants.T_META_RULE + " WHERE DELETED = 0 AND STATUS = 1 AND MODULE_ID = ?",
                 moduleId);
         return list.isEmpty() ? 0 : toInt(list.get(0).get("CNT"));
     }
@@ -142,8 +143,8 @@ public class ChangePlanServiceImpl implements ChangePlanService {
         List<Map<String, Object>> fields = jdbcTemplate.queryForList(
                 "SELECT m.MODEL_NAME, f.FIELD_CODE, f.FIELD_NAME, f.DATA_TYPE, f.DATA_LENGTH,"
                         + " f.NULLABLE, f.PRIMARY_KEY_FLG"
-                        + " FROM SYS_META_FIELD f"
-                        + " JOIN SYS_META_MODEL m ON m.ID = f.MODEL_ID AND m.DELETED = 0"
+                        + " FROM " + AiQueryConstants.T_META_FIELD + " f"
+                        + " JOIN " + AiQueryConstants.T_META_MODEL + " m ON m.ID = f.MODEL_ID AND m.DELETED = 0"
                         + " WHERE f.DELETED = 0 AND m.MODULE_ID = ?"
                         + " ORDER BY m.SORT_NO, f.SORT_NO", moduleId);
         sb.append("现有字段（共 ").append(fields.size()).append(" 个");
@@ -165,7 +166,7 @@ public class ChangePlanServiceImpl implements ChangePlanService {
 
         List<Map<String, Object>> rules = jdbcTemplate.queryForList(
                 "SELECT RULE_CODE, RULE_NAME, RULE_LEVEL, TARGET_FIELD, EXPRESSION, ERROR_MESSAGE"
-                        + " FROM SYS_META_RULE WHERE DELETED = 0 AND STATUS = 1 AND MODULE_ID = ?"
+                        + " FROM " + AiQueryConstants.T_META_RULE + " WHERE DELETED = 0 AND STATUS = 1 AND MODULE_ID = ?"
                         + " ORDER BY PRIORITY", moduleId);
         sb.append("\n现有校验规则（共 ").append(rules.size()).append(" 条");
         if (rules.size() > RULE_LIMIT) {

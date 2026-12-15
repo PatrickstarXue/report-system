@@ -1,5 +1,7 @@
 package com.bank.report.ai.service.impl;
 
+import com.bank.report.common.constant.AiQueryConstants;
+import com.bank.report.common.util.OverviewClassifier;
 import com.bank.report.ai.client.ChatResult;
 import com.bank.report.ai.dto.BriefModuleVO;
 import com.bank.report.ai.dto.BriefVO;
@@ -30,8 +32,8 @@ import java.util.*;
 @Service
 public class BriefServiceImpl implements BriefService {
 
-    /** 经办节点编码，与 report-wf 的 ModuleWfConfigServiceImpl.OPERATOR_NODE_CODE 保持一致 */
-    private static final String OPERATOR_NODE_CODE = "REPORT_GENERATION_TODO";
+    /** 经办节点编码，与 report-wf / report-portal 同值（收敛于 AiQueryConstants） */
+    private static final String OPERATOR_NODE_CODE = AiQueryConstants.OPERATOR_NODE_CODE;
 
     private static final String SCENE = "brief";
     private static final DateTimeFormatter BASIC = DateTimeFormatter.BASIC_ISO_DATE;
@@ -208,31 +210,18 @@ public class BriefServiceImpl implements BriefService {
         vo.setErrorMessage(null);
     }
 
-    /** 单张表的进度归类，口径与 PortalOverviewServiceImpl.classify 一致 */
+    /** 单张表的进度归类，口径收敛于 report-common 的 OverviewClassifier */
     private void classify(BriefModuleVO m, WfState wf, String gen) {
-        if (wf != null && "APPROVED".equals(wf.status)) {
-            m.setCompletedCount(m.getCompletedCount() + 1);
-            return;
-        }
-        if (wf != null && "RUNNING".equals(wf.status)) {
-            if (OPERATOR_NODE_CODE.equals(wf.nodeCode)) {
-                m.setOperatingCount(m.getOperatingCount() + 1);
-            } else {
-                m.setReviewingCount(m.getReviewingCount() + 1);
-            }
-            return;
-        }
-        if ("FAILED".equals(gen)) {
-            m.setFailedCount(m.getFailedCount() + 1);
-            return;
-        }
-        if ("COMPLETED".equals(gen)) {
-            m.setGeneratedCount(m.getGeneratedCount() + 1);
-            return;
-        }
-        // REJECTED/CANCELED 视为已生成待重报，计入「已生成待提交」
-        if (wf != null) {
-            m.setGeneratedCount(m.getGeneratedCount() + 1);
+        OverviewClassifier.Bucket b = OverviewClassifier.classify(
+                wf == null ? null : wf.status, wf == null ? null : wf.nodeCode,
+                gen, OPERATOR_NODE_CODE);
+        switch (b) {
+            case COMPLETED: m.setCompletedCount(m.getCompletedCount() + 1); break;
+            case OPERATING: m.setOperatingCount(m.getOperatingCount() + 1); break;
+            case REVIEWING: m.setReviewingCount(m.getReviewingCount() + 1); break;
+            case FAILED: m.setFailedCount(m.getFailedCount() + 1); break;
+            case GENERATED: m.setGeneratedCount(m.getGeneratedCount() + 1); break;
+            default: break;
         }
     }
 
@@ -288,7 +277,7 @@ public class BriefServiceImpl implements BriefService {
 
     private List<ModuleRow> loadModules() {
         return jdbcTemplate.query("SELECT ID, MODULE_CODE, MODULE_NAME, REGULATOR, REPORT_CYCLE, DEADLINE, RESP_ROLE"
-                        + " FROM SYS_META_MODULE WHERE STATUS = 1 AND DELETED = 0 ORDER BY MODULE_CODE",
+                        + " FROM " + AiQueryConstants.T_META_MODULE + " WHERE STATUS = 1 AND DELETED = 0 ORDER BY MODULE_CODE",
                 (rs, i) -> {
                     ModuleRow r = new ModuleRow();
                     r.id = rs.getString("ID");
@@ -304,7 +293,7 @@ public class BriefServiceImpl implements BriefService {
 
     private Map<String, List<ModelRow>> loadModels() {
         Map<String, List<ModelRow>> map = new HashMap<>();
-        jdbcTemplate.query("SELECT ID, MODULE_ID, MODEL_NAME FROM SYS_META_MODEL"
+        jdbcTemplate.query("SELECT ID, MODULE_ID, MODEL_NAME FROM " + AiQueryConstants.T_META_MODEL
                         + " WHERE DELETED = 0 AND (STATUS IS NULL OR STATUS <> 0)",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     ModelRow r = new ModelRow();
@@ -324,7 +313,7 @@ public class BriefServiceImpl implements BriefService {
         jdbcTemplate.query("SELECT BIZ_ID, STATUS FROM ("
                         + " SELECT MODEL_ID || '|' || PERIOD AS BIZ_ID, STATUS,"
                         + " ROW_NUMBER() OVER (PARTITION BY MODEL_ID, PERIOD ORDER BY CREATE_TIME DESC) RN"
-                        + " FROM SYS_REPORT_GENERATION WHERE DELETED = 0) WHERE RN = 1",
+                        + " FROM " + AiQueryConstants.T_REPORT_GENERATION + " WHERE DELETED = 0) WHERE RN = 1",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String key = rs.getString("BIZ_ID");
                     if (StringUtils.hasText(key)) map.put(key, rs.getString("STATUS"));
@@ -338,10 +327,10 @@ public class BriefServiceImpl implements BriefService {
         jdbcTemplate.query("SELECT BIZ_ID, MESSAGE FROM ("
                         + " SELECT MODEL_ID || '|' || PERIOD AS BIZ_ID, MESSAGE,"
                         + " ROW_NUMBER() OVER (PARTITION BY MODEL_ID, PERIOD ORDER BY CREATE_TIME DESC) RN"
-                        + " FROM SYS_REPORT_GENERATION WHERE DELETED = 0 AND STATUS = 'FAILED') WHERE RN = 1",
+                        + " FROM " + AiQueryConstants.T_REPORT_GENERATION + " WHERE DELETED = 0 AND STATUS = 'FAILED') WHERE RN = 1",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String key = rs.getString("BIZ_ID");
-                    String msg = rs.getString("MESSAGE");
+                    String msg = AiQueryConstants.stripApprovalOpinion(rs.getString("MESSAGE"));
                     if (StringUtils.hasText(key) && StringUtils.hasText(msg)) map.put(key, msg);
                 });
         return map;
@@ -353,7 +342,7 @@ public class BriefServiceImpl implements BriefService {
         jdbcTemplate.query("SELECT BIZ_ID, STATUS, CURRENT_NODE_CODE FROM ("
                         + " SELECT BIZ_ID, STATUS, CURRENT_NODE_CODE,"
                         + " ROW_NUMBER() OVER (PARTITION BY BIZ_ID ORDER BY START_TIME DESC) RN"
-                        + " FROM SYS_WF_INSTANCE WHERE DELETED = 0 AND BIZ_TYPE = 'REPORT_GENERATION') WHERE RN = 1",
+                        + " FROM " + AiQueryConstants.T_WF_INSTANCE + " WHERE DELETED = 0 AND BIZ_TYPE = 'REPORT_GENERATION') WHERE RN = 1",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String key = rs.getString("BIZ_ID");
                     if (!StringUtils.hasText(key)) return;
@@ -369,7 +358,7 @@ public class BriefServiceImpl implements BriefService {
     private Map<String, Integer> loadValidationFailed() {
         Map<String, Integer> map = new HashMap<>();
         jdbcTemplate.query("SELECT MODEL_ID || '|' || PERIOD AS BIZ_ID, COUNT(*) AS CNT"
-                        + " FROM SYS_VALIDATION_RESULT WHERE DELETED = 0 AND PERIOD IS NOT NULL"
+                        + " FROM " + AiQueryConstants.T_VALIDATION_RESULT + " WHERE DELETED = 0 AND PERIOD IS NOT NULL"
                         + " GROUP BY MODEL_ID, PERIOD",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String key = rs.getString("BIZ_ID");
@@ -384,8 +373,8 @@ public class BriefServiceImpl implements BriefService {
         jdbcTemplate.query("SELECT i.BIZ_ID AS BIZ_ID,"
                         + " COUNT(*) AS PENDING,"
                         + " SUM(CASE WHEN t.DUE_TIME IS NOT NULL AND t.DUE_TIME < CURRENT_TIMESTAMP THEN 1 ELSE 0 END) AS OVERDUE"
-                        + " FROM SYS_WF_TASK t"
-                        + " JOIN SYS_WF_INSTANCE i ON i.ID = t.INSTANCE_ID AND i.DELETED = 0"
+                        + " FROM " + AiQueryConstants.T_WF_TASK + " t"
+                        + " JOIN " + AiQueryConstants.T_WF_INSTANCE + " i ON i.ID = t.INSTANCE_ID AND i.DELETED = 0"
                         + " WHERE t.DELETED = 0 AND t.STATUS = 'PENDING' AND i.BIZ_TYPE = 'REPORT_GENERATION'"
                         + " GROUP BY i.BIZ_ID",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
@@ -403,9 +392,9 @@ public class BriefServiceImpl implements BriefService {
     private Map<String, Set<String>> loadRoleUsers() {
         Map<String, Set<String>> map = new HashMap<>();
         jdbcTemplate.query("SELECT r.ROLE_CODE AS ROLE_CODE, ur.USER_ID AS USER_ID"
-                        + " FROM SYS_USER_ROLE ur"
-                        + " JOIN SYS_ROLE r ON r.ID = ur.ROLE_ID AND r.STATUS = 1 AND r.DELETED = 0"
-                        + " JOIN SYS_USER u ON u.ID = ur.USER_ID AND u.STATUS = 1 AND u.DELETED = 0",
+                        + " FROM " + AiQueryConstants.T_SYS_USER_ROLE + " ur"
+                        + " JOIN " + AiQueryConstants.T_SYS_ROLE + " r ON r.ID = ur.ROLE_ID AND r.STATUS = 1 AND r.DELETED = 0"
+                        + " JOIN " + AiQueryConstants.T_SYS_USER + " u ON u.ID = ur.USER_ID AND u.STATUS = 1 AND u.DELETED = 0",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String code = rs.getString("ROLE_CODE");
                     String uid = rs.getString("USER_ID");
@@ -420,10 +409,10 @@ public class BriefServiceImpl implements BriefService {
     private Map<String, Set<String>> loadGenerateUsersByModel() {
         Map<String, Set<String>> map = new HashMap<>();
         jdbcTemplate.query("SELECT rm.MODEL_ID AS MODEL_ID, ur.USER_ID AS USER_ID"
-                        + " FROM SYS_ROLE_MODEL_PERMISSION rm"
-                        + " JOIN SYS_USER_ROLE ur ON ur.ROLE_ID = rm.ROLE_ID"
-                        + " JOIN SYS_ROLE r ON r.ID = ur.ROLE_ID AND r.STATUS = 1 AND r.DELETED = 0"
-                        + " JOIN SYS_USER u ON u.ID = ur.USER_ID AND u.STATUS = 1 AND u.DELETED = 0"
+                        + " FROM " + AiQueryConstants.T_SYS_ROLE_MODEL_PERMISSION + " rm"
+                        + " JOIN " + AiQueryConstants.T_SYS_USER_ROLE + " ur ON ur.ROLE_ID = rm.ROLE_ID"
+                        + " JOIN " + AiQueryConstants.T_SYS_ROLE + " r ON r.ID = ur.ROLE_ID AND r.STATUS = 1 AND r.DELETED = 0"
+                        + " JOIN " + AiQueryConstants.T_SYS_USER + " u ON u.ID = ur.USER_ID AND u.STATUS = 1 AND u.DELETED = 0"
                         + " WHERE rm.STATUS = 1 AND rm.DELETED = 0 AND rm.ACTION = 'GENERATE'",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String model = rs.getString("MODEL_ID");
@@ -437,7 +426,7 @@ public class BriefServiceImpl implements BriefService {
 
     private Map<String, String> loadUserNames() {
         Map<String, String> map = new HashMap<>();
-        jdbcTemplate.query("SELECT ID, REAL_NAME, USERNAME FROM SYS_USER WHERE DELETED = 0 AND STATUS = 1",
+        jdbcTemplate.query("SELECT ID, REAL_NAME, USERNAME FROM " + AiQueryConstants.T_SYS_USER + " WHERE DELETED = 0 AND STATUS = 1",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     String real = rs.getString("REAL_NAME");
                     map.put(rs.getString("ID"),
