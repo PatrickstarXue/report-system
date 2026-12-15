@@ -7,10 +7,7 @@
         </el-select>
         <el-date-picker v-model="filters.period" type="date" size="small" value-format="YYYYMMDD"
           format="YYYY-MM-DD" placeholder="期数" style="width:160px" />
-        <el-tree-select v-model="filters.orgName" :data="orgTree" node-key="orgName"
-          :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
-          placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
-          size="small" style="width:190px" />
+        <OrgTreeSelect v-model="filters.orgName" placeholder="机构" size="small" style="width:190px" />
         <FilterConditions v-model="conditions" :columns="columns" @submit="search" />
         <el-button size="small" type="primary" @click="search">查询</el-button>
         <el-button size="small" type="warning" :disabled="!filters.modelId || !filters.period" @click="openCompare">对比</el-button>
@@ -65,8 +62,9 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '../../utils/request'
-import { loadModels as loadModelRows, loadOrgTree } from '../../utils/meta'
+import { loadModels as loadModelRows } from '../../utils/meta'
 import FilterConditions from '../../components/FilterConditions.vue'
+import OrgTreeSelect from '../../components/OrgTreeSelect.vue'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || ''
@@ -76,7 +74,6 @@ const conditions = ref([{ field: '', op: 'CONTAINS', value: '' }])
 const validFilters = () => conditions.value.filter(c => c.field && (['EMPTY', 'NEMPTY'].includes(c.op) || String(c.value ?? '').trim() !== ''))
 const query = reactive({ pageNum: 1, pageSize: 20 })
 const modelOptions = ref([])
-const orgTree = ref([])
 const columns = ref([])
 const rows = ref([])
 const total = ref(0)
@@ -143,12 +140,7 @@ async function loadModels() {
   } catch { modelOptions.value = [] }
 }
 
-async function loadOrgs() {
-  try { orgTree.value = (await loadOrgTree()) || [] }
-  catch { orgTree.value = [] }
-}
-
-onMounted(() => { loadModels(); loadOrgs() })
+onMounted(loadModels)
 </script>
 
 <style scoped>

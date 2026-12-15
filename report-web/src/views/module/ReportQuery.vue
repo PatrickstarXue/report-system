@@ -9,14 +9,11 @@
           </el-select>
         </el-form-item>
         <el-form-item label="期数">
-          <el-date-picker v-model="periodRange" type="daterange" value-format="YYYYMMDD"
-            start-placeholder="开始" end-placeholder="结束" style="width:250px" @change="reload" />
+          <PeriodRangePicker v-model="periodRange" start-placeholder="开始" end-placeholder="结束"
+            style="width:250px" @change="reload" />
         </el-form-item>
         <el-form-item label="机构">
-          <el-tree-select v-model="query.orgName" :data="orgTree" node-key="orgName"
-            :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
-            placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
-            style="width:180px" @change="reload" />
+          <OrgTreeSelect v-model="query.orgName" placeholder="机构" style="width:180px" @change="reload" />
         </el-form-item>
         <el-form-item label="筛选条件">
           <FilterConditions v-model="filters" :columns="columns" @submit="reload" />
@@ -46,25 +43,22 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import request from '../../utils/request'
-import { loadModels as loadModelRows, loadOrgTree } from '../../utils/meta'
+import { loadModels as loadModelRows } from '../../utils/meta'
 import { periodRangeParams } from '../../utils/period'
 import FilterConditions from '../../components/FilterConditions.vue'
+import OrgTreeSelect from '../../components/OrgTreeSelect.vue'
+import PeriodRangePicker from '../../components/PeriodRangePicker.vue'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
-const models = ref([]), columns = ref([]), rows = ref([]), total = ref(0), orgTree = ref([])
+const models = ref([]), columns = ref([]), rows = ref([]), total = ref(0)
 const loading = ref(false), offline = ref(false), offlineMessage = ref('')
 const periodRange = ref([])
 const filters = ref([{ field: '', op: 'CONTAINS', value: '' }])
 const query = reactive({ moduleId, modelId: '', periodStart: '', periodEnd: '', orgName: '', pageNum: 1, pageSize: 20 })
 const validFilters = () => filters.value.filter(c => c.field && (['EMPTY', 'NEMPTY'].includes(c.op) || String(c.value ?? '').trim() !== ''))
 
-async function loadOrgs() {
-  try { orgTree.value = (await loadOrgTree()) || [] }
-  catch { orgTree.value = [] }
-}
 async function loadBase() {
-  loadOrgs()
   if (!moduleId) return
   const [all, permitted] = await Promise.all([
     loadModelRows({ parentField: 'moduleId', parentValue: moduleId }),
