@@ -34,13 +34,10 @@
           style="width:220px" @change="search" @clear="search">
           <el-option v-for="m in modelOptions" :key="m.id" :label="m.modelName" :value="m.modelName" />
         </el-select>
-        <el-date-picker v-model="filters.periodRange" type="daterange" size="small" unlink-panels
-          value-format="YYYYMMDD" format="YYYY-MM-DD" range-separator="至"
+        <PeriodRangePicker v-model="filters.periodRange" size="small" unlink-panels
+          format="YYYY-MM-DD" range-separator="至"
           start-placeholder="期数起" end-placeholder="期数止" style="width:250px" />
-        <el-tree-select v-model="filters.orgName" :data="orgTree" node-key="orgName"
-          :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
-          placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
-          size="small" style="width:190px" />
+        <OrgTreeSelect v-model="filters.orgName" placeholder="机构" size="small" style="width:190px" />
         <el-button size="small" type="primary" @click="search">查询</el-button>
         <el-button size="small" @click="reset">重置</el-button>
       </div>
@@ -209,8 +206,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
 import { notifyTodoChanged, onTodoChanged } from '../../utils/todoBus'
-import { loadModels as loadModelRows, loadOrgTree } from '../../utils/meta'
+import { loadModels as loadModelRows } from '../../utils/meta'
 import { periodRangeParams } from '../../utils/period'
+import OrgTreeSelect from '../../components/OrgTreeSelect.vue'
+import PeriodRangePicker from '../../components/PeriodRangePicker.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -231,7 +230,6 @@ const list = ref([])
 const total = ref(0)
 const loading = ref(false)
 const selected = ref([])
-const orgTree = ref([])
 const modelOptions = ref([])
 
 const filters = reactive({ modelName: '', periodRange: [], orgName: '' })
@@ -316,11 +314,6 @@ function reset() {
 }
 function onStageChange() { query.pageNum = 1; load() }
 function onSizeChange() { query.pageNum = 1; load() }
-
-async function loadOrgs() {
-  try { orgTree.value = (await loadOrgTree()) || [] }
-  catch { orgTree.value = [] }
-}
 
 async function loadModels() {
   try {
@@ -516,7 +509,7 @@ watch(() => route.fullPath, () => {
 
 let offTodoChanged = null
 onMounted(() => {
-  load(); loadStageCounts(); loadTemplates(); loadOrgs(); loadModels()
+  load(); loadStageCounts(); loadTemplates(); loadModels()
   offTodoChanged = onTodoChanged(() => { load(); loadStageCounts() })
 })
 onUnmounted(() => { if (offTodoChanged) offTodoChanged() })

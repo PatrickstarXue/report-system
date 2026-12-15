@@ -7,14 +7,11 @@
           <el-input v-model="query.modelName" placeholder="报表名称" clearable style="width:180px" @keyup.enter="load(1)" />
         </el-form-item>
         <el-form-item label="期数">
-          <el-date-picker v-model="periodRange" type="daterange" value-format="YYYYMMDD"
-            start-placeholder="开始" end-placeholder="结束" style="width:250px" @change="load(1)" />
+          <PeriodRangePicker v-model="periodRange" start-placeholder="开始" end-placeholder="结束"
+            style="width:250px" @change="load(1)" />
         </el-form-item>
         <el-form-item label="机构">
-          <el-tree-select v-model="query.orgName" :data="orgTree" node-key="orgName"
-            :props="{ label: 'orgName', children: 'children', value: 'orgName' }"
-            placeholder="机构" clearable filterable check-strictly check-on-click-node default-expand-all
-            style="width:180px" @change="load(1)" />
+          <OrgTreeSelect v-model="query.orgName" placeholder="机构" style="width:180px" @change="load(1)" />
         </el-form-item>
         <el-form-item label="类型">
           <el-select v-model="query.reportType" clearable placeholder="全部" style="width:110px" @change="load(1)">
@@ -103,14 +100,14 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
 import { notifyTodoChanged } from '../../utils/todoBus'
-import { loadOrgTree } from '../../utils/meta'
 import { periodRangeParams } from '../../utils/period'
+import OrgTreeSelect from '../../components/OrgTreeSelect.vue'
+import PeriodRangePicker from '../../components/PeriodRangePicker.vue'
 
 const route = useRoute()
 const moduleId = route.query.moduleId || sessionStorage.getItem('activeModuleId') || ''
 const list = ref([]), total = ref(0), loading = ref(false)
 const periodRange = ref([])
-const orgTree = ref([])
 const query = reactive({ moduleId, modelName: '', periodStart: '', periodEnd: '', orgName: '', reportType: '', pageNum: 1, pageSize: 20 })
 
 async function load(page) {
@@ -180,11 +177,7 @@ async function openFlow(row) {
   catch { detail.value = {} }
 }
 
-async function loadOrgs() {
-  try { orgTree.value = (await loadOrgTree()) || [] }
-  catch { orgTree.value = [] }
-}
-onMounted(() => { load(); loadOrgs() })
+onMounted(load)
 </script>
 
 <style scoped>
