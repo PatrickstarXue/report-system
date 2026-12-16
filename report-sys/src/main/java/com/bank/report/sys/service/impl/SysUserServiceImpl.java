@@ -43,6 +43,8 @@ import java.util.stream.Collectors;
 @Service
 public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements SysUserService {
 
+    private static final String INIT_PASSWORD = "1234qwer";
+
     @Autowired
     private SysOrgService orgService;
 
@@ -210,6 +212,50 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         user.setStatus(status);
         updateById(user);
         rolePermissionResolver.invalidateAll();
+    }
+
+    @Override
+    public List<String> lockedUserIds() {
+        LambdaQueryWrapper<SysUser> wrapper = Wrappers.<SysUser>lambdaQuery()
+                .gt(SysUser::getLockedUntil, LocalDateTime.now());
+        LoginUser current = UserContext.get();
+        if (current != null && !current.isSuperAdmin()) {
+            applyDataScope(wrapper, current, new UserQuery());
+        }
+        return list(wrapper).stream().map(SysUser::getId).collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void initPassword(String userId) {
+        SysUser user = getById(userId);
+        if (user == null) {
+            throw new BusinessException(ResultCode.DATA_NOT_FOUND);
+        }
+        user.setPassword(PasswordUtil.encode(INIT_PASSWORD));
+        user.setPasswordUpdateTime(LocalDateTime.now());
+        user.setLoginFailCount(0);
+        updateById(user);
+        clearLock(userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void unlock(String userId) {
+        SysUser user = getById(userId);
+        if (user == null) {
+            throw new BusinessException(ResultCode.DATA_NOT_FOUND);
+        }
+        user.setLoginFailCount(0);
+        updateById(user);
+        clearLock(userId);
+    }
+
+    private void clearLock(String userId) {
+        // MyBatis-Plus 默认更新忽略 null，必须用更新包装器显式清空锁定时间
+        baseMapper.update(Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getLockedUntil, null));
     }
 
     @Override

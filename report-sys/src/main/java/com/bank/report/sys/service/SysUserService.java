@@ -38,4 +38,13 @@ public interface SysUserService extends IService<SysUser> {
 
     /** 查询用户权限编码 */
     List<String> permissionCodesOfUser(String userId);
+
+    /** 查询当前处于锁定状态的用户ID（自动应用数据权限） */
+    List<String> lockedUserIds();
+
+    /** 初始化用户密码为系统默认初始密码，并清除锁定状态 */
+    void initPassword(String userId);
+
+    /** 解除用户账号锁定状态 */
+    void unlock(String userId);
 }

@@ -40,6 +40,12 @@ public class SysUserController {
         return Result.ok(userService.pageUsers(query));
     }
 
+    @GetMapping("/locked-ids")
+    @RequirePermission("system:user:list")
+    public Result<List<String>> lockedIds() {
+        return Result.ok(userService.lockedUserIds());
+    }
+
     @GetMapping("/{id}")
     @RequirePermission("system:user:list")
     public Result<UserVO> detail(@PathVariable("id") String id) {
@@ -67,6 +73,22 @@ public class SysUserController {
     @AuditLog(module = "用户管理", operation = "启停用户", type = "UPDATE", recordParams = true)
     public Result<Void> updateStatus(@PathVariable("id") String id, @RequestParam("status") Integer status) {
         userService.updateStatus(id, status);
+        return Result.ok();
+    }
+
+    @PostMapping("/{id}/init-password")
+    @RequirePermission("system:user:edit")
+    @AuditLog(module = "用户管理", operation = "初始化密码", type = "UPDATE")
+    public Result<Void> initPassword(@PathVariable("id") String id) {
+        userService.initPassword(id);
+        return Result.ok();
+    }
+
+    @PostMapping("/{id}/unlock")
+    @RequirePermission("system:user:edit")
+    @AuditLog(module = "用户管理", operation = "解锁账号", type = "UPDATE")
+    public Result<Void> unlock(@PathVariable("id") String id) {
+        userService.unlock(id);
         return Result.ok();
     }
 

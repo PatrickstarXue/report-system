@@ -22,13 +22,18 @@
         <el-table-column prop="roleNames" label="角色" width="160">
           <template #default="{ row }">{{ (row.roleNames || []).join('、') }}</template>
         </el-table-column>
-        <el-table-column prop="status" label="是否停用" width="100">
-          <template #default="{ row }"><el-tag :type="row.status === 1 ? 'success' : 'danger'">{{ row.status === 1 ? '否' : '是' }}</el-tag></template>
+        <el-table-column prop="status" label="是否停用" width="130">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'danger'">{{ row.status === 1 ? '否' : '是' }}</el-tag>
+            <el-tag v-if="lockedIds.includes(row.id)" type="danger" size="small" style="margin-left:4px">已锁定</el-tag>
+          </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" width="380" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="primary" @click="openRoles(row)">分配角色</el-button>
+            <el-button link type="warning" @click="initPassword(row)">初始化密码</el-button>
+            <el-button v-if="lockedIds.includes(row.id)" link type="danger" @click="unlock(row)">解锁</el-button>
             <el-button v-if="row.status === 1" link type="warning" @click="setStatus(row, 0)">停用</el-button>
             <el-button v-else link type="primary" @click="setStatus(row, 1)">启用</el-button>
             <el-button v-if="row.status === 0" link type="danger" @click="remove(row)">删除</el-button>
@@ -90,6 +95,7 @@ import request from '../../utils/request'
 import { loadOrgTree } from '../../utils/meta'
 
 const list = ref([]), total = ref(0), loading = ref(false)
+const lockedIds = ref([])
 const query = reactive({ username: '', realName: '', status: 1, pageNum: 1, pageSize: 10 })
 const dialog = ref(false), formRef = ref()
 const form = reactive({ id: '', username: '', password: '', realName: '', orgId: '', email: '', mobile: '', status: 1, dataScope: 'ORG' })
@@ -109,7 +115,14 @@ async function load(page) {
   try {
     const res = await request.get('/system/user/page', { params: query })
     list.value = res.data.records; total.value = res.data.total
+    await loadLockedIds()
   } finally { loading.value = false }
+}
+async function loadLockedIds() {
+  try {
+    const res = await request.get('/system/user/locked-ids')
+    lockedIds.value = res.data || []
+  } catch { lockedIds.value = [] }
 }
 async function loadMeta() {
   try { orgTree.value = (await loadOrgTree()) || [] }
@@ -136,6 +149,16 @@ async function setStatus(row, status) {
   await ElMessageBox.confirm(`确认${status === 0 ? '停用' : '启用'}用户「${row.realName}」？`, '提示', { type: 'warning' })
   await request.put(`/system/user/${row.id}/status`, null, { params: { status } })
   ElMessage.success(status === 0 ? '已停用，该用户将无法登录' : '已启用'); load(1)
+}
+async function initPassword(row) {
+  await ElMessageBox.confirm(`确认将用户「${row.realName}」的密码初始化为 1234qwer？`, '初始化密码', { type: 'warning' })
+  await request.post(`/system/user/${row.id}/init-password`)
+  ElMessage.success('密码已初始化为 1234qwer'); load(1)
+}
+async function unlock(row) {
+  await ElMessageBox.confirm(`确认解锁用户「${row.realName}」？`, '解锁账号', { type: 'warning' })
+  await request.post(`/system/user/${row.id}/unlock`)
+  ElMessage.success('账号已解锁'); load(1)
 }
 async function remove(row) {
   await ElMessageBox.confirm(`确认删除用户「${row.realName}」？`, '提示', { type: 'warning' })
