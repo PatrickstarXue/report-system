@@ -27,8 +27,11 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -41,6 +44,9 @@ import java.util.stream.Collectors;
 @Service
 public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> implements WfTaskService {
 
+    private static final Logger log = LoggerFactory.getLogger(WfTaskServiceImpl.class);
+
+    @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private WfInstanceMapper instanceMapper;
     @Autowired private WfNodeMapper nodeMapper;
     @Autowired private WfOpinionMapper opinionMapper;
@@ -399,6 +405,7 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
             instanceService.writeHistory(inst.getId(), node.getNodeCode(), rejectTarget.getNodeCode(),
                     "RETURN", rejectTarget.getId(), rejectTarget.getNodeCode(),
                     user.getUserId(), user.getRealName(), "驳回至：" + rejectTarget.getNodeName());
+            pushRejectMessages(inst, rejectTarget, user, request.getOpinion());
             return;
         }
 
@@ -603,6 +610,65 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         event.setOpinion(opinion);
         event.setOperatorName(operatorName);
         eventPublisher.publishEvent(event);
+    }
+
+    /** 驳回回退后，给上一节点的新处理人下发站内通知；通知失败不影响审批主流程 */
+    private void pushRejectMessages(WfInstance inst, WfNode target, LoginUser operator, String opinion) {
+        try {
+            List<WfTask> returned = list(new QueryWrapper<WfTask>()
+                    .eq("INSTANCE_ID", inst.getId())
+                    .eq("NODE_ID", target.getId())
+                    .eq("STATUS", "PENDING"));
+            Map<String, String> receivers = new LinkedHashMap<>();
+            for (WfTask t : returned) {
+                if (StringUtils.hasText(t.getAssigneeId())) {
+                    receivers.putIfAbsent(t.getAssigneeId(), t.getAssigneeName());
+                }
+            }
+            if (receivers.isEmpty()) return;
+
+            String modelId = extractModelId(inst.getBizId());
+            String period = extractPeriod(inst.getBizId());
+            MetaLookupApi.ModelBrief model = StringUtils.hasText(modelId) ? metaLookupApi.model(modelId) : null;
+            String modelName = model != null && StringUtils.hasText(model.getModelName())
+                    ? model.getModelName() : inst.getTitle();
+            if (!StringUtils.hasText(modelName)) modelName = "报送事项";
+            String moduleId = model == null ? null : model.getModuleId();
+            String moduleName = null;
+            if (StringUtils.hasText(moduleId)) {
+                MetaLookupApi.ModuleBrief module = metaLookupApi.module(moduleId);
+                if (module != null) moduleName = module.getModuleName();
+            }
+            String linkUrl = "/workflow/task?tab=todo"
+                    + (StringUtils.hasText(moduleId) ? "&moduleId=" + moduleId : "");
+            String operatorName = StringUtils.hasText(operator.getRealName())
+                    ? operator.getRealName() : operator.getUsername();
+            String title = "审批退回：" + modelName;
+            String content = "期次 " + (StringUtils.hasText(period) ? period : "-")
+                    + " 的报送事项被 " + operatorName + " 驳回至「"
+                    + (StringUtils.hasText(target.getNodeName()) ? target.getNodeName() : "上一节点")
+                    + "」，请及时处理。审批意见："
+                    + (StringUtils.hasText(opinion) ? opinion : "无");
+
+            String sql = "INSERT INTO SYS_MESSAGE (ID, RECEIVER_ID, RECEIVER_NAME, MSG_TYPE, CATEGORY, "
+                    + "TITLE, CONTENT, BIZ_ID, MODULE_ID, MODULE_NAME, LINK_URL, READ_FLAG, CREATE_BY, CREATE_TIME, DELETED) "
+                    + "VALUES (SYS_GUID(), ?, ?, 'SITE', 'APPROVE', ?, ?, ?, ?, ?, ?, 0, ?, CURRENT_TIMESTAMP, 0)";
+            for (Map.Entry<String, String> receiver : receivers.entrySet()) {
+                jdbcTemplate.update(sql,
+                        receiver.getKey(), abbreviate(receiver.getValue(), 64),
+                        abbreviate(title, 200), abbreviate(content, 1000),
+                        abbreviate(inst.getBizId(), 128), moduleId,
+                        abbreviate(moduleName, 64), abbreviate(linkUrl, 300),
+                        operator.getUserId());
+            }
+        } catch (Exception e) {
+            log.warn("驳回通知推送失败, instanceId={}", inst == null ? null : inst.getId(), e);
+        }
+    }
+
+    private String abbreviate(String text, int max) {
+        if (text == null) return null;
+        return text.length() <= max ? text : text.substring(0, max);
     }
 
     /** 数据报送实例 BIZ_ID = modelId|period */

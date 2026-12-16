@@ -44,12 +44,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.regex.Pattern;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 import static com.bank.report.system.report.service.ReportBatchService.STATUS_DRAFT;
@@ -60,6 +64,7 @@ public class ReportDataServiceImpl implements ReportDataService {
     private static final Logger log = LoggerFactory.getLogger(ReportDataServiceImpl.class);
 
     private static final Pattern SAFE_IDENT = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,62}$");
+    private static final DateTimeFormatter TIMESTAMP_SECOND_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final String ZIP_TYPE = "application/zip";
     private static final Set<String> SYSTEM_COLUMNS = new HashSet<>(Arrays.asList(
@@ -158,6 +163,7 @@ public class ReportDataServiceImpl implements ReportDataService {
             }
         }
         if (data.isEmpty()) throw new BusinessException(ResultCode.PARAM_ERROR, "没有可保存的字段");
+        normalizeDateValues(request.getModelId(), data);
 
         String dataId = request.getDataId();
         if (dataId == null || dataId.isEmpty()) {
@@ -337,6 +343,7 @@ public class ReportDataServiceImpl implements ReportDataService {
             Object idObj = row == null ? null : row.get("_ROW_ID");
             if (idObj == null || !org.springframework.util.StringUtils.hasText(String.valueOf(idObj))) continue;
             String id = safeColumnValue(String.valueOf(idObj));
+            normalizeDateValues(model.getId(), row);
             StringBuilder set = new StringBuilder();
             List<Object> args = new ArrayList<>();
             for (Map.Entry<String, Object> e : row.entrySet()) {
@@ -392,6 +399,7 @@ public class ReportDataServiceImpl implements ReportDataService {
             data.put(col, e.getValue());
         }
         if (data.isEmpty()) throw new BusinessException(ResultCode.PARAM_ERROR, "请至少填写一个业务字段");
+        normalizeDateValues(model.getId(), data);
 
         String id = UUID.randomUUID().toString().replace("-", "");
         List<String> cols = new ArrayList<>(Arrays.asList(
@@ -1072,6 +1080,68 @@ public class ReportDataServiceImpl implements ReportDataService {
 
     private JdbcTemplate jdbcOf(MetaLookupApi.ModelBrief model) {
         return isGbase(model) ? gbaseJdbcTemplate : jdbcTemplate;
+    }
+
+    /** 保存前把日期字段统一解析为 JDBC 日期/时间类型，非法值直接返回参数错误给前端 */
+    private void normalizeDateValues(String modelId, Map<String, Object> values) {
+        if (values == null || values.isEmpty()) return;
+        List<MetaLookupApi.FieldBrief> fieldList = metaLookupApi.fieldsOfModel(modelId);
+        if (fieldList == null || fieldList.isEmpty()) return;
+        Map<String, MetaLookupApi.FieldBrief> fields = new HashMap<>();
+        for (MetaLookupApi.FieldBrief f : fieldList) {
+            if (f != null && StringUtils.hasText(f.getFieldCode())) {
+                fields.put(f.getFieldCode().toUpperCase(Locale.ROOT), f);
+            }
+        }
+        for (Map.Entry<String, Object> e : values.entrySet()) {
+            if (e.getKey() == null) continue;
+            MetaLookupApi.FieldBrief field = fields.get(e.getKey().toUpperCase(Locale.ROOT));
+            if (field == null || !StringUtils.hasText(field.getDataType())) continue;
+            String type = field.getDataType().toUpperCase(Locale.ROOT);
+            if (!"DATE".equals(type) && !"TIMESTAMP".equals(type)) continue;
+            Object value = e.getValue();
+            if (value == null || value instanceof java.util.Date || value instanceof LocalDateTime) continue;
+            String label = StringUtils.hasText(field.getFieldName()) ? field.getFieldName() : field.getFieldCode();
+            if (!(value instanceof String)) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "字段「" + label + "」日期值格式不正确：" + value);
+            }
+            String text = ((String) value).trim();
+            if (text.isEmpty()) {
+                e.setValue(null);
+                continue;
+            }
+            try {
+                e.setValue("DATE".equals(type) ? parseDateValue(text) : parseTimestampValue(text));
+            } catch (DateTimeParseException ex) {
+                throw new BusinessException(ResultCode.PARAM_ERROR,
+                        "字段「" + label + "」日期格式不正确，应为 "
+                                + ("DATE".equals(type) ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss")
+                                + "：" + text);
+            }
+        }
+    }
+
+    private java.sql.Date parseDateValue(String text) {
+        String value = text.replace('/', '-').replace('.', '-').trim();
+        int split = value.indexOf('T');
+        if (split < 0) split = value.indexOf(' ');
+        if (split > 0) value = value.substring(0, split);
+        LocalDate date = value.matches("\\d{8}")
+                ? LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE)
+                : LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE);
+        return java.sql.Date.valueOf(date);
+    }
+
+    private java.sql.Timestamp parseTimestampValue(String text) {
+        String value = text.replace('/', '-').replace('T', ' ').trim();
+        if (value.matches("\\d{8}")) {
+            value = value.substring(0, 4) + "-" + value.substring(4, 6) + "-" + value.substring(6, 8) + " 00:00:00";
+        } else if (value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            value = value + " 00:00:00";
+        } else if (value.matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}")) {
+            value = value + ":00";
+        }
+        return java.sql.Timestamp.valueOf(LocalDateTime.parse(value, TIMESTAMP_SECOND_FORMAT));
     }
 
     private Set<String> allowedColumns(String modelId) {
