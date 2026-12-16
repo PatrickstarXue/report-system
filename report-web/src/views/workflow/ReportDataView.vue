@@ -234,7 +234,9 @@ async function saveEdit() {
     await load()
     editRows.value = JSON.parse(JSON.stringify(rows.value))
   } catch (e) {
-    ElMessage.error('保存失败' + (saved || added ? `（此前已保存 ${saved} 行、新增 ${added} 行）` : ''))
+    if (!e?.message) {
+      ElMessage.error('保存失败' + (saved || added ? `（此前已保存 ${saved} 行、新增 ${added} 行）` : ''))
+    }
   } finally { saving.value = false }
 }
 
@@ -268,8 +270,8 @@ async function saveAdd() {
     addDialog.value = false
     query.pageNum = 1
     await load()
-  } catch {
-    ElMessage.error('新增失败')
+  } catch (e) {
+    if (!e?.message) ElMessage.error('新增失败')
   } finally {
     adding.value = false
   }
