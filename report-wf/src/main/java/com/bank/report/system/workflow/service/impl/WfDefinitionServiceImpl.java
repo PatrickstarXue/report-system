@@ -161,7 +161,7 @@ public class WfDefinitionServiceImpl extends ServiceImpl<WfDefinitionMapper, WfD
                 node.setApproveMode(StringUtils.hasText(r.getApproveMode()) ? r.getApproveMode() : "ANY");
                 node.setApproveRatio(r.getApproveRatio() == null ? 100 : r.getApproveRatio());
                 node.setSortNo(r.getSortNo() == null ? sort : r.getSortNo());
-                node.setRejectAction(StringUtils.hasText(r.getRejectAction()) ? r.getRejectAction() : "BACK_TO_START");
+                node.setRejectAction(StringUtils.hasText(r.getRejectAction()) ? r.getRejectAction() : "BACK_TO_PREVIOUS");
                 node.setRejectNodeCode(r.getRejectNodeCode());
                 node.setTimeoutHours(r.getTimeoutHours() == null ? 0 : r.getTimeoutHours());
                 node.setRemark(r.getRemark());

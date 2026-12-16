@@ -30,6 +30,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -331,6 +332,7 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void approve(ApprovalRequest request) {
         LoginUser user = currentUser();
         WfTask task = getById(request.getTaskId());
@@ -341,6 +343,33 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         }
         if (!"APPROVE".equals(request.getResult()) && !"REJECT".equals(request.getResult())) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "审批结果只能是 APPROVE 或 REJECT");
+        }
+
+        WfInstance inst = instanceMapper.selectById(task.getInstanceId());
+        if (inst == null || !"RUNNING".equals(inst.getStatus())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "流程实例不存在或已结束");
+        }
+        WfNode node = nodeMapper.selectById(task.getNodeId());
+        if (node == null) throw new BusinessException(ResultCode.PARAM_ERROR, "流程节点不存在");
+
+        // 数据报送流程的审批节点：校验表级 APPROVE 权限（经办节点由生成人确认，不作此校验）
+        if ("REPORT_GENERATION".equals(inst.getBizType())
+                && !"REPORT_GENERATION_TODO".equals(task.getNodeCode())
+                && !user.isSuperAdmin()) {
+            String modelId = extractModelId(inst.getBizId());
+            if (!modelPermissionService.has(user.getUserId(), modelId, ModelPermissionChecker.ACTION_APPROVE)) {
+                throw new BusinessException(ResultCode.FORBIDDEN, "您没有该报表的审批权限，无法处理此任务");
+            }
+        }
+
+        // 驳回一律回退上一节点；首节点无上一节点时前置拦截，避免产生半写入脏数据
+        WfNode rejectTarget = null;
+        if ("REJECT".equals(request.getResult())) {
+            String action = node.getRejectAction();
+            rejectTarget = findTargetNode(node, "SPECIFIED".equals(action) ? "SPECIFIED" : "BACK_TO_PREVIOUS");
+            if (rejectTarget == null) {
+                throw new BusinessException(ResultCode.BUSINESS_ERROR, "当前已是第一节点，无法驳回");
+            }
         }
 
         task.setStatus("APPROVE".equals(request.getResult()) ? "APPROVED" : "REJECTED");
@@ -360,41 +389,16 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         opinion.setCreateTime(LocalDateTime.now());
         opinionMapper.insert(opinion);
 
-        WfInstance inst = instanceMapper.selectById(task.getInstanceId());
-        if (inst == null || !"RUNNING".equals(inst.getStatus())) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "流程实例不存在或已结束");
-        }
-        WfNode node = nodeMapper.selectById(task.getNodeId());
-        if (node == null) throw new BusinessException(ResultCode.PARAM_ERROR, "流程节点不存在");
-
-        // 数据报送流程的审批节点：校验表级 APPROVE 权限（经办节点由生成人确认，不作此校验）
-        if ("REPORT_GENERATION".equals(inst.getBizType())
-                && !"REPORT_GENERATION_TODO".equals(task.getNodeCode())
-                && !user.isSuperAdmin()) {
-            String modelId = extractModelId(inst.getBizId());
-            if (!modelPermissionService.has(user.getUserId(), modelId, ModelPermissionChecker.ACTION_APPROVE)) {
-                throw new BusinessException(ResultCode.FORBIDDEN, "您没有该报表的审批权限，无法处理此任务");
-            }
-        }
-
         instanceService.writeHistory(inst.getId(), node.getNodeCode(), null,
                 "APPROVE".equals(request.getResult()) ? "APPROVE" : "REJECT",
                 node.getId(), node.getNodeCode(), user.getUserId(), user.getRealName(), request.getOpinion());
 
         if ("REJECT".equals(request.getResult())) {
             skipPendingTasks(task.getInstanceId(), task.getNodeId());
-            String action = node.getRejectAction() == null ? "BACK_TO_START" : node.getRejectAction();
-            if ("BACK_TO_PREVIOUS".equals(action) || "SPECIFIED".equals(action)) {
-                WfNode target = findTargetNode(node, action);
-                if (target != null) {
-                    instanceService.createTasks(inst, target);
-                    instanceService.writeHistory(inst.getId(), node.getNodeCode(), target.getNodeCode(),
-                            "RETURN", target.getId(), target.getNodeCode(),
-                            user.getUserId(), user.getRealName(), "驳回至：" + target.getNodeName());
-                    return;
-                }
-            }
-            finish(inst, "REJECTED", request.getOpinion(), user.getRealName());
+            instanceService.createTasks(inst, rejectTarget);
+            instanceService.writeHistory(inst.getId(), node.getNodeCode(), rejectTarget.getNodeCode(),
+                    "RETURN", rejectTarget.getId(), rejectTarget.getNodeCode(),
+                    user.getUserId(), user.getRealName(), "驳回至：" + rejectTarget.getNodeName());
             return;
         }
 

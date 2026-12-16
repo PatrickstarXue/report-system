@@ -71,7 +71,7 @@ public class ModuleWfConfigServiceImpl implements ModuleWfConfigService {
                 c.setAssignValue(n.getAssignValue());
                 c.setApproveMode(StringUtils.hasText(n.getApproveMode()) ? n.getApproveMode() : "ANY");
                 c.setApproveRatio(n.getApproveRatio() == null ? 100 : n.getApproveRatio());
-                c.setRejectAction(StringUtils.hasText(n.getRejectAction()) ? n.getRejectAction() : "BACK_TO_START");
+                c.setRejectAction(StringUtils.hasText(n.getRejectAction()) ? n.getRejectAction() : "BACK_TO_PREVIOUS");
                 c.setTimeoutHours(n.getTimeoutHours() == null ? 0 : n.getTimeoutHours());
                 c.setStatus(1);
                 configMapper.insert(c);
@@ -137,7 +137,7 @@ public class ModuleWfConfigServiceImpl implements ModuleWfConfigService {
         operator.setApproveMode("ANY");
         operator.setApproveRatio(100);
         operator.setSortNo(1);
-        operator.setRejectAction("BACK_TO_START");
+        operator.setRejectAction("BACK_TO_PREVIOUS");
         operator.setTimeoutHours(0);
         nodeMapper.insert(operator);
 
@@ -155,7 +155,7 @@ public class ModuleWfConfigServiceImpl implements ModuleWfConfigService {
                 node.setApproveMode(StringUtils.hasText(n.getApproveMode()) ? n.getApproveMode() : "ANY");
                 node.setApproveRatio(n.getApproveRatio() == null ? 100 : n.getApproveRatio());
                 node.setSortNo(n.getSortNo() == null ? sort : n.getSortNo());
-                node.setRejectAction(StringUtils.hasText(n.getRejectAction()) ? n.getRejectAction() : "BACK_TO_START");
+                node.setRejectAction(StringUtils.hasText(n.getRejectAction()) ? n.getRejectAction() : "BACK_TO_PREVIOUS");
                 node.setTimeoutHours(n.getTimeoutHours() == null ? 0 : n.getTimeoutHours());
                 created.add(node);
                 sort++;

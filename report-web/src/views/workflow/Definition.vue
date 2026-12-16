@@ -61,7 +61,7 @@
           <template #default="{ row }"><el-select v-model="row.approveMode" size="small"><el-option label="任一通过" value="ANY" /><el-option label="全部通过" value="ALL" /><el-option label="按比例" value="RATIO" /></el-select></template>
         </el-table-column>
         <el-table-column label="驳回" width="120">
-          <template #default="{ row }"><el-select v-model="row.rejectAction" size="small"><el-option label="退回发起人" value="BACK_TO_START" /><el-option label="退回上节点" value="BACK_TO_PREVIOUS" /></el-select></template>
+          <template #default="{ row }"><el-select v-model="row.rejectAction" size="small"><el-option label="退回上节点" value="BACK_TO_PREVIOUS" /></el-select></template>
         </el-table-column>
         <el-table-column label="时限(h)" width="90"><template #default="{ $index }"><el-input-number v-model="flowNodes[$index].timeoutHours" :min="0" size="small" controls-position="right" style="width:80px" /></template></el-table-column>
         <el-table-column label="操作" width="70"><template #default="{ $index }"><el-button link type="danger" size="small" @click="flowNodes.splice($index,1)">删除</el-button></template></el-table-column>
@@ -93,7 +93,7 @@
           <template #default="{ row }"><el-select v-model="row.approveMode" size="small"><el-option label="任一通过" value="ANY" /><el-option label="全部通过" value="ALL" /><el-option label="按比例" value="RATIO" /></el-select></template>
         </el-table-column>
         <el-table-column label="驳回" width="120">
-          <template #default="{ row }"><el-select v-model="row.rejectAction" size="small"><el-option label="退回发起人" value="BACK_TO_START" /><el-option label="退回上节点" value="BACK_TO_PREVIOUS" /><el-option label="指定节点" value="SPECIFIED" /></el-select></template>
+          <template #default="{ row }"><el-select v-model="row.rejectAction" size="small"><el-option label="退回上节点" value="BACK_TO_PREVIOUS" /><el-option label="指定节点" value="SPECIFIED" /></el-select></template>
         </el-table-column>
         <el-table-column label="时限(h)" width="90"><template #default="{ row }"><el-input-number v-model="row.timeoutHours" :min="0" size="small" controls-position="right" style="width:80px" /></template></el-table-column>
         <el-table-column label="操作" width="70"><template #default="{ $index }"><el-button link type="danger" size="small" @click="form.nodes.splice($index,1)">删除</el-button></template></el-table-column>
@@ -154,7 +154,7 @@ async function openEdit(row) {
   dialog.value = true
 }
 function addNode() {
-  form.nodes.push({ nodeCode: 'NODE' + (form.nodes.length + 1), nodeName: '新节点', nodeType: 'APPROVE', assignType: 'ROLE', assignValue: 'SUPER_ADMIN', approveMode: 'ANY', approveRatio: 100, sortNo: form.nodes.length + 1, rejectAction: 'BACK_TO_START', timeoutHours: 24 })
+  form.nodes.push({ nodeCode: 'NODE' + (form.nodes.length + 1), nodeName: '新节点', nodeType: 'APPROVE', assignType: 'ROLE', assignValue: 'SUPER_ADMIN', approveMode: 'ANY', approveRatio: 100, sortNo: form.nodes.length + 1, rejectAction: 'BACK_TO_PREVIOUS', timeoutHours: 24 })
 }
 async function save() {
   await formRef.value.validate()
@@ -183,7 +183,7 @@ async function loadModuleFlow() {
   flowNodes.value = (res.data || []).map(n => ({ ...n }))
 }
 function addFlowNode() {
-  flowNodes.value.push({ nodeCode: 'REVIEW' + (flowNodes.value.length + 1), nodeName: '审批' + (flowNodes.value.length + 1), assignType: 'ROLE', assignValue: 'SUPER_ADMIN', approveMode: 'ANY', approveRatio: 100, sortNo: flowNodes.value.length + 2, rejectAction: 'BACK_TO_START', timeoutHours: 24 })
+  flowNodes.value.push({ nodeCode: 'REVIEW' + (flowNodes.value.length + 1), nodeName: '审批' + (flowNodes.value.length + 1), assignType: 'ROLE', assignValue: 'SUPER_ADMIN', approveMode: 'ANY', approveRatio: 100, sortNo: flowNodes.value.length + 2, rejectAction: 'BACK_TO_PREVIOUS', timeoutHours: 24 })
 }
 async function saveModuleFlow() {
   if (!flowModuleId.value) { ElMessage.error('请选择报送模块'); return }
