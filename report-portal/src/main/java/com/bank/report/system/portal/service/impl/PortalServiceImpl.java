@@ -8,11 +8,19 @@ import com.bank.report.common.security.LoginUser;
 import com.bank.report.common.security.UserContext;
 import com.bank.report.common.api.auth.SysLookupApi;
 import com.bank.report.common.api.meta.MetaLookupApi;
+import com.bank.report.common.api.model.SysPermission;
+import com.bank.report.common.api.model.SysRole;
+import com.bank.report.common.api.model.SysRolePermission;
 import com.bank.report.system.portal.dto.*;
 import com.bank.report.system.portal.entity.ModuleFunc;
 import com.bank.report.system.portal.entity.PortalFunc;
 import com.bank.report.system.portal.mapper.ModuleFuncMapper;
 import com.bank.report.system.portal.mapper.PortalFuncMapper;
+import com.bank.report.system.mapper.SysPermissionMapper;
+import com.bank.report.system.mapper.SysRoleMapper;
+import com.bank.report.system.mapper.SysRolePermissionMapper;
+import com.bank.report.system.metadata.service.impl.MetaLookupApiImpl;
+import com.bank.report.system.service.impl.RolePermissionResolverImpl;
 import com.bank.report.system.portal.service.PortalService;
 import com.bank.report.system.report.dto.DataSaveRequest;
 import com.bank.report.system.report.entity.ReportBatch;
@@ -78,6 +86,10 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
     @Autowired private PortalFuncMapper portalFuncMapper;
     @Autowired private ModuleFuncMapper moduleFuncMapper;
     @Autowired private SysLookupApi sysLookupApi;
+    @Autowired private SysPermissionMapper sysPermissionMapper;
+    @Autowired private SysRolePermissionMapper sysRolePermissionMapper;
+    @Autowired private SysRoleMapper sysRoleMapper;
+    @Autowired private RolePermissionResolverImpl rolePermissionResolver;
     @Autowired private MetaLookupApi metaLookupApi;
     @Autowired private ReportBatchMapper reportBatchMapper;
     @Autowired private ReportDataService reportDataService;
@@ -184,21 +196,92 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
             throw new BusinessException(ResultCode.PARAM_ERROR, "报送模块不存在");
         }
 
-        moduleFuncMapper.delete(new QueryWrapper<ModuleFunc>().eq("MODULE_ID", module.getId()));
-
         List<String> funcIds = request.getFuncIds() == null ? Collections.emptyList() : request.getFuncIds();
+        // 新配置中启用的功能
+        Map<String, PortalFunc> wanted = new LinkedHashMap<>();
         for (String funcId : funcIds) {
             PortalFunc func = portalFuncMapper.selectById(funcId);
-            if (func == null || !Integer.valueOf(1).equals(func.getStatus())) {
-                continue;
+            if (func != null && Integer.valueOf(1).equals(func.getStatus())) {
+                wanted.put(func.getId(), func);
             }
+        }
+
+        // 旧绑定：移除的菜单功能需级联删除 func 权限节点与角色授权
+        List<ModuleFunc> oldBindings = moduleFuncMapper.selectList(
+                new QueryWrapper<ModuleFunc>().eq("MODULE_ID", module.getId()));
+        Set<String> removedFuncIds = new HashSet<>();
+        for (ModuleFunc old : oldBindings) {
+            if (!wanted.containsKey(old.getFuncId())) removedFuncIds.add(old.getFuncId());
+        }
+        moduleFuncMapper.delete(new QueryWrapper<ModuleFunc>().eq("MODULE_ID", module.getId()));
+
+        for (String funcId : removedFuncIds) {
+            PortalFunc func = portalFuncMapper.selectById(funcId);
+            if (func != null) removeFuncPermission(module.getModuleCode(), func);
+        }
+
+        // 模块权限节点作为 func 权限的父节点
+        SysPermission modulePerm = sysPermissionMapper.selectOne(new QueryWrapper<SysPermission>()
+                .eq("PERM_CODE", "menu:module:" + module.getModuleCode()).last("LIMIT 1"));
+        String parentId = modulePerm == null ? null : modulePerm.getId();
+
+        for (PortalFunc func : wanted.values()) {
             ModuleFunc binding = new ModuleFunc();
             binding.setModuleId(module.getId());
             binding.setFuncId(func.getId());
             binding.setEnabled(1);
             binding.setSortNo(func.getSortNo());
             moduleFuncMapper.insert(binding);
+            ensureFuncPermission(parentId, module.getModuleCode(), func);
         }
+        rolePermissionResolver.invalidateAll();
+        MetaLookupApiImpl.invalidateAll();
+    }
+
+    /** 查询占用该菜单功能的角色名（删除前提示用） */
+    @Override
+    public List<String> moduleFuncUsage(String moduleId, String funcId) {
+        MetaLookupApi.ModuleBrief module = metaLookupApi.module(moduleId);
+        if (module == null) module = metaLookupApi.moduleByCode(moduleId);
+        PortalFunc func = portalFuncMapper.selectById(funcId);
+        if (module == null || func == null) return Collections.emptyList();
+        String permCode = "func:" + module.getModuleCode() + ":" + func.getFuncCode();
+        SysPermission perm = sysPermissionMapper.selectOne(new QueryWrapper<SysPermission>()
+                .eq("PERM_CODE", permCode).last("LIMIT 1"));
+        if (perm == null) return Collections.emptyList();
+        List<SysRolePermission> grants = sysRolePermissionMapper.selectList(
+                new QueryWrapper<SysRolePermission>().eq("PERMISSION_ID", perm.getId()));
+        if (grants.isEmpty()) return Collections.emptyList();
+        List<String> names = new ArrayList<>();
+        for (SysRolePermission grant : grants) {
+            SysRole role = sysRoleMapper.selectById(grant.getRoleId());
+            if (role != null && !"1".equals(role.getId())) {
+                names.add(role.getRoleName());
+            }
+        }
+        return names;
+    }
+
+    private void ensureFuncPermission(String parentId, String moduleCode, PortalFunc func) {
+        SysLookupApi.PermSpec spec = new SysLookupApi.PermSpec();
+        spec.setParentId(parentId);
+        spec.setPermCode("func:" + moduleCode + ":" + func.getFuncCode());
+        spec.setPermName(func.getFuncName());
+        spec.setPermType("BUTTON");
+        spec.setSortNo(func.getSortNo());
+        spec.setVisibleFlag(0);
+        spec.setStatus(1);
+        sysLookupApi.ensurePermission(spec);
+    }
+
+    private void removeFuncPermission(String moduleCode, PortalFunc func) {
+        String permCode = "func:" + moduleCode + ":" + func.getFuncCode();
+        SysPermission perm = sysPermissionMapper.selectOne(new QueryWrapper<SysPermission>()
+                .eq("PERM_CODE", permCode).last("LIMIT 1"));
+        if (perm == null) return;
+        sysRolePermissionMapper.delete(new QueryWrapper<SysRolePermission>()
+                .eq("PERMISSION_ID", perm.getId()));
+        sysPermissionMapper.deleteById(perm.getId());
     }
 
     @Override
