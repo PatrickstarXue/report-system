@@ -115,8 +115,13 @@
           <el-button type="text" @click="logout">退出</el-button>
         </div>
       </el-header>
-      <el-main class="main" :class="{ 'map-expanded': mapOpen, 'home-main': route.path === '/welcome' }">
-        <router-view />
+      <el-main class="main" :class="{ 'map-expanded': mapOpen, 'home-main': route.path === '/welcome', 'with-tabs': route.path !== '/welcome' }">
+        <TabsView v-if="route.path !== '/welcome'" />
+        <router-view v-slot="{ Component }">
+          <keep-alive :max="20">
+            <component :is="Component" :key="routeKey(route)" />
+          </keep-alive>
+        </router-view>
         <transition name="map-expand">
           <div v-if="mapOpen" class="map-expand" @click.self="mapOpen = false">
             <div class="map-panel">
@@ -153,7 +158,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import request from '../utils/request'
 import AiAssistant from '../components/AiAssistant.vue'
+import TabsView from '../components/TabsView.vue'
 import { onTodoChanged } from '../utils/todoBus'
+import { ensureTab, restoreTabs, clearTabs, routeKey } from '../store/tabs'
 import { THEMES, TONES, applyTheme, applyTone, currentTheme, selectedTone, themeSupportsTone } from '../utils/theme'
 
 const route = useRoute()
@@ -356,16 +363,20 @@ async function logout() {
   sessionStorage.removeItem('token')
   sessionStorage.removeItem('userInfo')
   sessionStorage.removeItem('activeModuleId')
+  clearTabs()
   router.push('/login')
 }
 
 watch(() => route.fullPath, () => {
+  if (route.path !== '/welcome') ensureTab(route)
   const detected = detectModuleId()
   if (detected && detected !== activeModuleId.value) persistActive(detected)
 })
 watch(activeModuleId, () => loadTaskCounts())
 let offTodoChanged = null
 onMounted(() => {
+  restoreTabs(router.getRoutes().map(r => r.path))
+  if (route.path !== '/welcome') ensureTab(route)
   loadMenus()
   loadTaskCounts()
   loadUnread()
