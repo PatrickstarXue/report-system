@@ -18,8 +18,9 @@
         <el-button v-if="!editing && canEdit && !offline" size="small" type="primary" @click="openAdd">新增</el-button>
         <el-button v-if="!editing" size="small" type="warning" :disabled="!total || !canEdit" @click="startEdit">修改</el-button>
         <template v-else>
+          <el-button size="small" type="primary" @click="addBlankRow">新增行</el-button>
           <el-button size="small" @click="cancelEdit">取消</el-button>
-          <el-button size="small" type="success" :loading="saving" @click="saveEdit">保存返回</el-button>
+          <el-button size="small" type="success" :loading="saving" @click="saveEdit">保存</el-button>
         </template>
       </div>
     </div>
@@ -154,7 +155,11 @@ async function load() {
 }
 
 async function deleteRow(row, index) {
-  if (!row._ROW_ID) { ElMessage.warning('该行无记录ID，无法删除'); return }
+  if (!row._ROW_ID) {
+    rows.value.splice(index, 1)
+    editRows.value = JSON.parse(JSON.stringify(rows.value))
+    return
+  }
   await ElMessageBox.confirm('确认删除这一整条记录？删除后不可恢复。', '删除记录', { type: 'warning', confirmButtonText: '删除' })
   try {
     await request.post('/report/data/todo-delete', { modelId, period, rowId: row._ROW_ID })
@@ -174,25 +179,62 @@ function cancelEdit() {
   rows.value = editRows.value
   editing.value = false
 }
-async function saveEdit() {
-  const payload = {
-    modelId, period,
-    rows: rows.value.filter(r => r._ROW_ID).map(r => {
-      const out = { _ROW_ID: r._ROW_ID }
-      for (const c of columns.value) out[c.code] = r[c.code]
-      return out
-    })
+function addBlankRow() {
+  const row = { _NEW: true }
+  columns.value.forEach(c => { row[c.code] = isNumber(c) || isDate(c) ? null : '' })
+  rows.value.push(row)
+}
+
+/** 把编辑行转成新增接口需要的字段（数值转换、剔除系统列与标记） */
+function newRowPayload(row) {
+  const out = {}
+  for (const c of columns.value) {
+    const value = row[c.code]
+    if (isNumber(c)) {
+      out[c.code] = value === '' || value === null || value === undefined ? null
+        : (Number.isNaN(Number(value)) ? null : Number(value))
+    } else {
+      out[c.code] = value === undefined || value === null ? '' : value
+    }
   }
-  if (!payload.rows.length) { ElMessage.warning('没有可保存的数据'); return }
+  return out
+}
+
+async function saveEdit() {
+  const existing = rows.value.filter(r => r._ROW_ID)
+  const fresh = rows.value.filter(r => r._NEW && !r._ROW_ID)
+  if (!existing.length && !fresh.length) { ElMessage.warning('没有可保存的数据'); return }
+  for (const row of fresh) {
+    if (!Object.values(newRowPayload(row)).some(v => v !== null && v !== '')) {
+      ElMessage.warning('新增行请至少填写一个字段'); return
+    }
+  }
   saving.value = true
+  let saved = 0, added = 0
   try {
-    const res = await request.post('/report/data/todo-save', payload)
-    ElMessage.success(`已保存 ${res.data || 0} 行`)
+    if (existing.length) {
+      const payload = {
+        modelId, period,
+        rows: existing.map(r => {
+          const out = { _ROW_ID: r._ROW_ID }
+          for (const c of columns.value) out[c.code] = r[c.code]
+          return out
+        })
+      }
+      const res = await request.post('/report/data/todo-save', payload)
+      saved = res.data || 0
+    }
+    for (const row of fresh) {
+      await request.post('/report/data/todo-add', { modelId, period, row: newRowPayload(row) })
+      added++
+    }
+    ElMessage.success(`已保存 ${saved} 行${added ? '，新增 ' + added + ' 行' : ''}`)
     editing.value = false
     notifyTodoChanged()
-    goBack()
+    await load()
+    editRows.value = JSON.parse(JSON.stringify(rows.value))
   } catch (e) {
-    ElMessage.error('保存失败')
+    ElMessage.error('保存失败' + (saved || added ? `（此前已保存 ${saved} 行、新增 ${added} 行）` : ''))
   } finally { saving.value = false }
 }
 
