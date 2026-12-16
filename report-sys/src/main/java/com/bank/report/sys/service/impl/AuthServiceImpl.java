@@ -50,7 +50,7 @@ public class AuthServiceImpl implements AuthService {
     private SecurityProperties securityProperties;
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    // 不能加事务：登录失败会抛业务异常，事务回滚会让失败计数与锁定时间无法落库
     public LoginResponse login(LoginRequest request, String ip, String userAgent) {
         SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery()
                 .eq(SysUser::getUsername, request.getUsername()));
@@ -73,10 +73,13 @@ public class AuthServiceImpl implements AuthService {
         }
 
         user.setLoginFailCount(0);
-        user.setLockedUntil(null);
         user.setLastLoginTime(LocalDateTime.now());
         user.setLastLoginIp(ip);
         userMapper.updateById(user);
+        // MyBatis-Plus 默认更新忽略 null，必须用更新包装器显式清空锁定时间
+        userMapper.update(Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, user.getId())
+                .set(SysUser::getLockedUntil, null));
 
         LoginUser loginUser = buildLoginUser(user);
         String token = jwtUtil.generateToken(loginUser);
@@ -223,7 +226,9 @@ public class AuthServiceImpl implements AuthService {
         user.setPassword(PasswordUtil.encode("Admin@123456"));
         user.setPasswordUpdateTime(LocalDateTime.now());
         user.setLoginFailCount(0);
-        user.setLockedUntil(null);
         userMapper.updateById(user);
+        userMapper.update(Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, user.getId())
+                .set(SysUser::getLockedUntil, null));
     }
 }
