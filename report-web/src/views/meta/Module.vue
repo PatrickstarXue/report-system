@@ -62,13 +62,28 @@
         <el-descriptions-item label="报送周期">{{ config.module?.reportCycle }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ config.module?.status === 1 ? '已发布' : '草稿' }}</el-descriptions-item>
       </el-descriptions>
-      <el-tabs>
-        <el-tab-pane v-for="t in configTabs" :key="t.key" :label="t.label + ' (' + (config[t.key] || []).length + ')'">
-          <el-table :data="config[t.key] || []" border size="small" max-height="360">
-            <el-table-column v-for="c in t.columns" :key="c.prop" :prop="c.prop" :label="c.label" show-overflow-tooltip />
-          </el-table>
-        </el-tab-pane>
-      </el-tabs>
+      <div class="menu-config">
+        <div class="menu-config-head">
+          <span>配置菜单功能</span>
+          <span class="menu-config-tip">勾选的菜单将在该模块中展示，取消勾选将同步移除对应角色的菜单授权</span>
+        </div>
+        <el-table :data="menuFunctions" border size="small" max-height="380" v-loading="menuLoading">
+          <el-table-column label="菜单功能" prop="funcName" min-width="140" />
+          <el-table-column label="功能编码" prop="funcCode" min-width="150" />
+          <el-table-column label="分类" width="110">
+            <template #default="{ row }">{{ categoryName(row.category) }}</template>
+          </el-table-column>
+          <el-table-column label="启用" width="80" align="center">
+            <template #default="{ row }">
+              <el-checkbox :model-value="row.enabled === 1" @change="v => onToggle(row, v)" />
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="configDialog = false">取消</el-button>
+        <el-button type="primary" :loading="menuSaving" @click="saveMenuConfig">保存配置</el-button>
+      </template>
     </el-dialog>
 
     <el-dialog v-model="genDialog" title="动态建表" width="650px">
@@ -115,13 +130,9 @@ const rules = {
   moduleName: [{ required: true, message: '请输入模块名称', trigger: 'blur' }]
 }
 const configDialog = ref(false), config = ref({})
-const configTabs = [
-  { key: 'models', label: '数据模型', columns: [{ prop: 'modelCode', label: '编码' }, { prop: 'modelName', label: '名称' }, { prop: 'tableName', label: '表名' }] },
-  { key: 'fields', label: '字段', columns: [{ prop: 'fieldCode', label: '编码' }, { prop: 'fieldName', label: '名称' }, { prop: 'dataType', label: '类型' }] },
-  { key: 'forms', label: '表单', columns: [{ prop: 'fieldCode', label: '字段' }, { prop: 'labelText', label: '标签' }, { prop: 'componentType', label: '组件' }] },
-  { key: 'rules', label: '规则', columns: [{ prop: 'ruleCode', label: '编码' }, { prop: 'ruleName', label: '名称' }, { prop: 'expression', label: '表达式' }] },
-  { key: 'templates', label: '模板', columns: [{ prop: 'templateCode', label: '编码' }, { prop: 'templateName', label: '名称' }, { prop: 'fileFormat', label: '格式' }] }
-]
+const menuFunctions = ref([]), menuLoading = ref(false), menuSaving = ref(false)
+const categoryName = code => ({ COLLECT: '数据采集', PROCESS: '数据处理', QUERY: '数据查询', VALIDATE: '校验处理' })[code] || '其他'
+function onToggle(row, val) { row.enabled = val ? 1 : 0 }
 const genDialog = ref(false), modules = ref([])
 const genForm = reactive({ moduleId: '', tableName: '', dataLayer: 'DM', columns: [{ fieldCode: 'ID', dataType: 'VARCHAR', dataLength: 32, nullable: 0, primaryKey: 1 }] })
 const sqlTypes = ['VARCHAR', 'CHAR', 'INTEGER', 'BIGINT', 'DECIMAL', 'TIMESTAMP', 'DATE', 'TEXT', 'CLOB']
@@ -149,8 +160,45 @@ async function togglePublish(row) {
   ElMessage.success('操作成功'); load()
 }
 async function openConfig(row) {
-  const res = await request.get(`/meta/module/${row.id}/config`)
-  config.value = res.data; configDialog.value = true
+  config.value = { module: row }
+  configDialog.value = true
+  await loadMenuFunctions(row.id)
+}
+async function loadMenuFunctions(moduleId) {
+  menuLoading.value = true
+  try {
+    const res = await request.get('/portal/module-functions')
+    const target = (res.data || []).find(m => m.moduleId === moduleId)
+    menuFunctions.value = (target?.functions || []).map(f => ({ ...f, origEnabled: f.enabled === 1 ? 1 : 0 }))
+  } catch { menuFunctions.value = [] }
+  finally { menuLoading.value = false }
+}
+async function saveMenuConfig() {
+  const moduleId = config.value.module?.id
+  if (!moduleId) return
+  // 取消勾选的功能：检查角色占用，提示后确认删除
+  const removing = menuFunctions.value.filter(f => f.origEnabled === 1 && f.enabled !== 1)
+  for (const f of removing) {
+    try {
+      const res = await request.get('/portal/module-functions/usage', { params: { moduleId, funcId: f.funcId } })
+      const roles = res.data || []
+      if (roles.length) {
+        try {
+          await ElMessageBox.confirm(
+            `菜单「${f.funcName}」已授权给角色：${roles.join('、')}。删除后这些角色将无法查看此菜单，确认继续？`,
+            '删除确认', { type: 'warning' })
+        } catch { return }
+      }
+    } catch { /* 检查失败不阻断，保存时服务端仍会级联清理 */ }
+  }
+  menuSaving.value = true
+  try {
+    const funcIds = menuFunctions.value.filter(f => f.enabled === 1).map(f => f.funcId)
+    await request.put('/portal/module-functions', { moduleId, funcIds })
+    ElMessage.success('菜单配置已保存，角色授权展示已同步')
+    configDialog.value = false
+  } catch (e) { ElMessage.error('保存失败') }
+  finally { menuSaving.value = false }
 }
 async function openGenerate() {
   modules.value = await loadModuleOptions()
@@ -163,3 +211,8 @@ async function generate() {
 }
 onMounted(load)
 </script>
+
+<style scoped>
+.menu-config-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; font-size: 14px; font-weight: 600; color: var(--wb-ink); }
+.menu-config-tip { font-size: 12px; font-weight: 400; color: var(--wb-ink-3); }
+</style>

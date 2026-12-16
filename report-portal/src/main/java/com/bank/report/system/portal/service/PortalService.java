@@ -24,6 +24,9 @@ public interface PortalService {
     /** 保存某模块启用的功能 */
     void saveModuleFunctions(ModuleFuncSaveRequest request);
 
+    /** 查询占用该菜单功能的角色名（删除前提示用） */
+    List<String> moduleFuncUsage(String moduleId, String funcId);
+
     /** 按元数据生成初始填报数据 */
     int generateInitialData(InitialDataGenerateRequest request);
 }

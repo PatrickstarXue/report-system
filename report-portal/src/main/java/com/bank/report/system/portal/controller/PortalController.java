@@ -66,6 +66,12 @@ public class PortalController {
         return Result.ok();
     }
 
+    @GetMapping("/module-functions/usage")
+    @RequirePermission("portal:func:config")
+    public Result<List<String>> moduleFuncUsage(@RequestParam String moduleId, @RequestParam String funcId) {
+        return Result.ok(portalService.moduleFuncUsage(moduleId, funcId));
+    }
+
     @PostMapping("/report/initial-data/generate")
     @RequirePermission("module:collect:report")
     @AuditLog(module = "数据采集", operation = "生成初始填报数据", type = "INSERT")
