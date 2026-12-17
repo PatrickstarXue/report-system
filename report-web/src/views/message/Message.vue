@@ -57,8 +57,8 @@ const total = ref(0)
 const loading = ref(false)
 const query = reactive({ pageNum: 1, pageSize: 15 })
 
-const catLabel = c => ({ TODO_ARRIVE: '待办到达', GEN_ERROR: '生成失败', REAPPLY: '重报提醒', APPROVE: '审批结果' }[c] || c || '通知')
-const catType = c => ({ TODO_ARRIVE: 'primary', GEN_ERROR: 'danger', REAPPLY: 'warning', APPROVE: 'success' }[c] || 'info')
+const catLabel = c => ({ TODO_ARRIVE: '待办到达', GEN_ERROR: '生成失败', REAPPLY: '重报提醒', APPROVE: '审批结果', ALERT: '预警通知' }[c] || c || '通知')
+const catType = c => ({ TODO_ARRIVE: 'primary', GEN_ERROR: 'danger', REAPPLY: 'warning', APPROVE: 'success', ALERT: 'danger' }[c] || 'info')
 const fmt = v => (v ? String(v).replace('T', ' ').slice(0, 19) : '—')
 const isTodoDone = row => row.category === 'TODO_ARRIVE' && !!row.todoDone
 const rowClass = ({ row }) => isTodoDone(row) ? 'message-done-row' : ''
