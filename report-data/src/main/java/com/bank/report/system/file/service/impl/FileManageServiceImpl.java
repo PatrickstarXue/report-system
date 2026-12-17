@@ -104,6 +104,8 @@ public class FileManageServiceImpl implements FileManageService {
     @Override
     public PageResult<FileMetaVO> page(FileQuery query) {
         QueryWrapper<FileMeta> w = new QueryWrapper<>();
+        // 文件上传页只展示人工上传的文件，生成的报文（PACKET）在报文页面单独展示
+        w.ne("FILE_TYPE", "PACKET");
         if (notBlank(query.getModuleId())) {
             w.eq("MODULE_ID", query.getModuleId());
         }
@@ -141,12 +143,14 @@ public class FileManageServiceImpl implements FileManageService {
     @Transactional(rollbackFor = Exception.class)
     public Path resolveForDownload(String id) {
         FileMeta meta = requireMeta(id);
-        // 越权防护：仅超管或文件上传人本人可下载，防止遍历文件 id 下载他人报送附件
+        // 越权防护：仅超管或文件上传人本人可下载，防止遍历文件 id 下载他人报送附件；
+        // 系统生成的报文（PACKET）对该模块有权限的登录用户均可下载
         LoginUser user = UserContext.get();
         if (user == null) {
             throw new BusinessException(ResultCode.UNAUTHORIZED);
         }
-        if (!user.isSuperAdmin() && !Objects.equals(user.getUserId(), meta.getUploadBy())) {
+        boolean packet = "PACKET".equalsIgnoreCase(meta.getFileType());
+        if (!packet && !user.isSuperAdmin() && !Objects.equals(user.getUserId(), meta.getUploadBy())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "无权下载他人上传的文件");
         }
         Path path = storageService.resolve(meta.getFilePath());
