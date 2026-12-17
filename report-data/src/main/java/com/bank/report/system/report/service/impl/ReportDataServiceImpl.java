@@ -515,7 +515,17 @@ public class ReportDataServiceImpl implements ReportDataService {
             int pageSize = query.getPageSize() == null || query.getPageSize() <= 0 ? 20 : Math.min(query.getPageSize(), 500);
             int pageNum = query.getPageNum() == null || query.getPageNum() <= 0 ? 1 : query.getPageNum();
             List<Object> pageArgs = new ArrayList<>(args);
-            String sql = "SELECT * FROM " + table + " WHERE " + where + " ORDER BY 1 LIMIT " + pageSize
+            // 列头排序：字段白名单校验，方向仅允许 ASC / DESC，无效则回退默认顺序
+            String orderBy = "1";
+            String orderField = trimToNull(query.getOrderField());
+            if (orderField != null) {
+                String orderCol = orderField.toUpperCase(Locale.ROOT);
+                if (fieldCodes.contains(orderCol) && SAFE_IDENT.matcher(orderCol).matches()) {
+                    String dir = "DESC".equalsIgnoreCase(trimToNull(query.getOrderDir())) ? "DESC" : "ASC";
+                    orderBy = orderCol + " " + dir + ", 1";
+                }
+            }
+            String sql = "SELECT * FROM " + table + " WHERE " + where + " ORDER BY " + orderBy + " LIMIT " + pageSize
                     + " OFFSET " + (pageNum - 1) * pageSize;
             vo.setRows(jdbc.query(sql, rs -> {
                 List<Map<String, Object>> list = new ArrayList<>();
