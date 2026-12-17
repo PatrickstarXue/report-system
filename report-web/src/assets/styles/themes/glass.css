@@ -81,6 +81,11 @@
   --wb-card-line: rgba(16, 24, 40, .07);
   --wb-card-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 28px -18px rgba(16, 24, 40, .22);
   --wb-card-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, .70);
+  /* 表格固定列：sticky 单元格必须落不透明底色盖住滚动内容，取色卡片底（白 82%）叠在天光底上的合成色 */
+  --wb-table-fixed-head: #fcfcfd;
+  --wb-table-fixed-bg: #fcfcfd;
+  --wb-table-fixed-stripe: #f1f2f3;
+  --wb-table-fixed-hover: #f1f2f3;
 
   /* Z3 表镜无色液态玻璃：仅顶层交互控件（按钮 / 开关 / 标签 / 页签） */
   --wb-lg-fill: rgba(255, 255, 255, .46);
@@ -192,6 +197,11 @@
   --wb-card-line: rgba(255, 255, 255, .09);
   --wb-card-shadow: 0 1px 2px rgba(0, 0, 0, .32), 0 16px 40px -22px rgba(0, 0, 0, .70);
   --wb-card-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, .06);
+  /* 深色固定列合成色：5% 白卡片压在深底上，斑马/悬停同样合成 */
+  --wb-table-fixed-head: #181c23;
+  --wb-table-fixed-bg: #181c23;
+  --wb-table-fixed-stripe: #1e2229;
+  --wb-table-fixed-hover: #262a30;
 
   /* Z3 表镜（深色）：极淡白透底 + 斜切亮棱 */
   --wb-lg-fill: rgba(255, 255, 255, .055);
@@ -381,10 +391,30 @@
 [data-theme="glass"] .el-table--border .el-table__cell { border-color: var(--wb-line) !important; }
 [data-theme="glass"] .el-table__empty-block { background: transparent; }
 /* 固定列必须不透明，否则会透出滚动内容 */
-[data-theme="glass"] .el-table-fixed-column--left,
-[data-theme="glass"] .el-table-fixed-column--right,
-[data-theme="glass"] .el-table__fixed,
-[data-theme="glass"] .el-table__fixed-right { background-color: var(--wb-surface-solid) !important; }
+/* 固定列必须不透明，否则滚动时下方列的表头/内容会透上来重叠。
+   需压过上面把 th/td 压成透明的 !important 规则，故选择器带上表格与固定列类。 */
+[data-theme="glass"] .el-table thead th.el-table__cell.el-table-fixed-column--left,
+[data-theme="glass"] .el-table thead th.el-table__cell.el-table-fixed-column--right {
+  background-color: var(--wb-table-fixed-head) !important;
+}
+[data-theme="glass"] .el-table tbody td.el-table__cell.el-table-fixed-column--left,
+[data-theme="glass"] .el-table tbody td.el-table__cell.el-table-fixed-column--right {
+  background-color: var(--wb-table-fixed-bg) !important;
+}
+[data-theme="glass"] .el-table tbody tr:hover > td.el-table__cell.el-table-fixed-column--left,
+[data-theme="glass"] .el-table tbody tr:hover > td.el-table__cell.el-table-fixed-column--right,
+[data-theme="glass"] .el-table tbody tr.hover-row > td.el-table__cell.el-table-fixed-column--left,
+[data-theme="glass"] .el-table tbody tr.hover-row > td.el-table__cell.el-table-fixed-column--right {
+  background-color: var(--wb-table-fixed-hover) !important;
+}
+[data-theme="glass"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell.el-table-fixed-column--left,
+[data-theme="glass"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell.el-table-fixed-column--right {
+  background-color: var(--wb-table-fixed-stripe) !important;
+}
+[data-theme="glass"][data-tone="dark"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell.el-table-fixed-column--left,
+[data-theme="glass"][data-tone="dark"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell.el-table-fixed-column--right {
+  background-color: var(--wb-table-fixed-stripe) !important;
+}
 
 /* ============ 控件：静默为内容层，交互时才浮起 ============ */
 [data-theme="glass"] .el-input__wrapper,
