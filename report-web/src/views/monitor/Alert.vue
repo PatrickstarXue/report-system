@@ -197,9 +197,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+
+const route = useRoute()
 
 const list = ref([])
 const total = ref(0)
@@ -353,10 +356,21 @@ async function loadIndicators() {
   indicators.value = res.data || []
 }
 
+/** 从站内消息跳转：/monitor/alert?alertId=xxx 自动打开该预警详情 */
+async function openFromQuery(id) {
+  if (!id) return
+  try {
+    const res = await request.get(`/monitor/alert/${id}`)
+    if (res.data) detail(res.data)
+  } catch { /* 预警可能已删除，停留在列表 */ }
+}
+watch(() => route.query.alertId, id => { if (id) openFromQuery(id) })
+
 onMounted(async () => {
   await loadIndicators()
   load()
   loadStats()
+  if (route.query.alertId) openFromQuery(route.query.alertId)
 })
 </script>
 

@@ -1,5 +1,6 @@
 package com.bank.report.system.monitor.service;
 
+import com.bank.report.system.message.service.MessageService;
 import com.bank.report.system.monitor.entity.Alert;
 import com.bank.report.system.monitor.entity.AlertRule;
 import com.bank.report.system.monitor.mapper.AlertMapper;
@@ -46,6 +47,7 @@ public class AlertScanService {
     @Autowired private AlertMapper alertMapper;
     @Autowired private AlertRuleMapper alertRuleMapper;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private MessageService messageService;
 
     /**
      * 执行一次全量扫描。
@@ -80,7 +82,12 @@ public class AlertScanService {
                 List<Alert> candidates = detect(indicator, rule);
                 int created = 0;
                 for (Alert alert : candidates) {
-                    if (alreadyOpen(alert.getIndicator(), alert.getBizId())) continue;
+                    Alert existing = findOpen(alert.getIndicator(), alert.getBizId());
+                    if (existing != null) {
+                        // 已存在未关闭预警：不重复生成，但为未同步过的预警补发站内消息（幂等去重）
+                        syncMessage(existing);
+                        continue;
+                    }
                     alert.setId(null);
                     alert.setAlertNo(nextAlertNo());
                     alert.setScanBatch(scanBatch);
@@ -92,6 +99,7 @@ public class AlertScanService {
                     alert.setDeleted(0);
                     alertMapper.insert(alert);
                     created++;
+                    syncMessage(alert);
                 }
                 item.put("hit", candidates.size());
                 item.put("created", created);
@@ -112,7 +120,7 @@ public class AlertScanService {
         return result;
     }
 
-    private boolean alreadyOpen(String indicator, String bizId) {
+    private Alert findOpen(String indicator, String bizId) {
         QueryWrapper<Alert> w = new QueryWrapper<Alert>()
                 .eq("DELETED", 0)
                 .eq("INDICATOR", indicator)
@@ -122,7 +130,72 @@ public class AlertScanService {
         } else {
             w.eq("BIZ_ID", bizId);
         }
-        return alertMapper.selectCount(w) > 0;
+        w.orderByDesc("CREATE_TIME");
+        List<Alert> list = alertMapper.selectList(w);
+        return list == null || list.isEmpty() ? null : list.get(0);
+    }
+
+    /**
+     * 预警同步到站内消息（SITE，类别 ALERT）。
+     *
+     * <p>幂等：同一预警（BIZ_ID=预警ID）已有消息记录时跳过，避免人工/定时重复扫描刷屏；
+     * 已存在但未同步过的历史未关闭预警会在下次扫描时补发一次。
+     * 接收人 = 拥有「预警监控」菜单权限（menu:monitor:alert）的启用用户，兜底为超级管理员。
+     * 消息推送失败只记日志，不影响预警生成。</p>
+     */
+    private void syncMessage(Alert alert) {
+        if (alert == null || alert.getId() == null || alert.getId().isEmpty()) return;
+        try {
+            Long exists = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM SYS_MESSAGE WHERE CATEGORY = 'ALERT' AND BIZ_ID = ? AND DELETED = 0",
+                    Long.class, alert.getId());
+            if (exists != null && exists > 0) return;
+
+            List<Map<String, Object>> receivers = alertReceivers();
+            if (receivers == null || receivers.isEmpty()) return;
+
+            String title = truncate("预警通知（" + levelLabel(alert.getAlertLevel()) + "）："
+                    + nvl(alert.getAlertTitle(), "监控预警"), 200);
+            String content = truncate(nvl(alert.getAlertContent(), alert.getAlertTitle()), 1000);
+            String linkUrl = "/monitor/alert?alertId=" + alert.getId();
+            for (Map<String, Object> receiver : receivers) {
+                String userId = str(receiver.get("ID"));
+                if (userId == null || userId.isEmpty()) continue;
+                messageService.push(userId, str(receiver.get("REAL_NAME")), "ALERT", title, content,
+                        alert.getId(), linkUrl, alert.getModuleId(), alert.getModuleName());
+            }
+        } catch (Exception e) {
+            log.warn("预警站内消息同步失败 alertId={} error={}", alert.getId(), e.getMessage());
+        }
+    }
+
+    /** 接收人：有预警监控菜单权限的启用用户；无人配置时退回启用中的超级管理员 */
+    private List<Map<String, Object>> alertReceivers() {
+        List<Map<String, Object>> users = jdbcTemplate.queryForList(
+                "SELECT DISTINCT u.ID, u.REAL_NAME FROM SYS_USER u "
+                        + "JOIN SYS_USER_ROLE ur ON ur.USER_ID = u.ID "
+                        + "JOIN SYS_ROLE r ON r.ID = ur.ROLE_ID AND r.DELETED = 0 AND r.STATUS = 1 "
+                        + "JOIN SYS_ROLE_PERMISSION rp ON rp.ROLE_ID = r.ID "
+                        + "JOIN SYS_PERMISSION p ON p.ID = rp.PERMISSION_ID AND p.DELETED = 0 AND p.STATUS = 1 "
+                        + "WHERE u.DELETED = 0 AND u.STATUS = 1 AND p.PERM_CODE = 'menu:monitor:alert'");
+        if (users != null && !users.isEmpty()) return users;
+        return jdbcTemplate.queryForList(
+                "SELECT DISTINCT u.ID, u.REAL_NAME FROM SYS_USER u "
+                        + "JOIN SYS_USER_ROLE ur ON ur.USER_ID = u.ID "
+                        + "JOIN SYS_ROLE r ON r.ID = ur.ROLE_ID AND r.DELETED = 0 AND r.STATUS = 1 "
+                        + "WHERE u.DELETED = 0 AND u.STATUS = 1 AND r.ROLE_CODE = 'SUPER_ADMIN'");
+    }
+
+    private static String levelLabel(String level) {
+        if ("HIGH".equalsIgnoreCase(level)) return "高";
+        if ("MEDIUM".equalsIgnoreCase(level)) return "中";
+        if ("LOW".equalsIgnoreCase(level)) return "低";
+        return nvl(level, "提示");
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return null;
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     // ================= 各指标判定 =================
