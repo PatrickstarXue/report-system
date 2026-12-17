@@ -13,7 +13,8 @@ export const DEFAULT_TONE = 'auto'
 export const THEMES = [
   { value: 'classic', label: '经典深蓝', desc: '深蓝侧栏 · 政务稳重', tone: false },
   { value: 'linear', label: 'Linear', desc: '中性极简 · 细线克制', tone: false },
-  { value: 'glass', label: '玻璃拟态', desc: '磨砂质感 · 明暗双模', tone: true }
+  { value: 'glass', label: '玻璃拟态', desc: '磨砂质感 · 明暗双模', tone: true },
+  { value: 'jade', label: '青瓷', desc: '墨绿侧栏 · 薄荷通透', tone: false }
 ]
 
 export const TONES = [
