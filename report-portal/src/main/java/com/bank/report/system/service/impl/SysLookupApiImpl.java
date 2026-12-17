@@ -202,6 +202,14 @@ public class SysLookupApiImpl implements SysLookupApi {
         SysPermission perm = permissionMapper.selectOne(Wrappers.<SysPermission>query()
                 .eq("PERM_CODE", spec.getPermCode()).last("LIMIT 1"));
         if (perm == null) {
+            // 先尝试复活被逻辑删除的同编码权限：菜单取消勾选后再重新启用时，
+            // 软删记录仍占用 UK_SYS_PERM_CODE，直接 insert 会唯一键冲突。
+            if (permissionMapper.reviveDeleted(spec.getPermCode()) > 0) {
+                perm = permissionMapper.selectOne(Wrappers.<SysPermission>query()
+                        .eq("PERM_CODE", spec.getPermCode()).last("LIMIT 1"));
+            }
+        }
+        if (perm == null) {
             perm = new SysPermission();
             perm.setParentId(spec.getParentId());
             perm.setPermCode(spec.getPermCode());
