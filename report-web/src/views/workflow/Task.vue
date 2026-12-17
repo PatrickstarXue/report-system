@@ -36,10 +36,12 @@
         </el-select>
         <PeriodRangePicker v-model="filters.periodRange" size="small" unlink-panels
           format="YYYY-MM-DD" range-separator="至"
-          start-placeholder="期数起" end-placeholder="期数止" style="width:250px" />
+          start-placeholder="期数起" end-placeholder="期数止" style="width:250px;flex:none" />
         <OrgTreeSelect v-model="filters.orgName" placeholder="机构" size="small" style="width:190px" />
-        <el-button size="small" type="primary" @click="search">查询</el-button>
-        <el-button size="small" @click="reset">重置</el-button>
+        <div class="filter-actions">
+          <el-button size="small" type="primary" @click="search">查询</el-button>
+          <el-button size="small" @click="reset">重置</el-button>
+        </div>
       </div>
 
       <el-table :data="list" border stripe v-loading="loading" @selection-change="s => selected = s">
@@ -519,6 +521,7 @@ onUnmounted(() => { if (offTodoChanged) offTodoChanged() })
 .page-title { font-size: 16px; font-weight: 600; color: var(--wb-ink); }
 .head-right { display: flex; gap: 8px; }
 .filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.filter-actions { margin-left: auto; display: flex; gap: 8px; }
 .pager { margin-top: 14px; justify-content: flex-end; }
 .muted { color: var(--wb-ink-4); }
 .opinion-text { white-space: pre-wrap; line-height: 1.6; }

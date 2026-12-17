@@ -2,7 +2,7 @@
   <div>
     <el-card>
       <template #header><span style="font-size:16px;font-weight:600">重报申请</span></template>
-      <el-form :inline="true" :model="query" size="small">
+      <el-form class="filter-form" :inline="true" :model="query" size="small">
         <el-form-item label="报表名称">
           <el-input v-model="query.modelName" placeholder="报表名称" clearable style="width:180px" @keyup.enter="load(1)" />
         </el-form-item>
@@ -19,7 +19,7 @@
             <el-option label="重报" value="REPEAT" />
           </el-select>
         </el-form-item>
-        <el-form-item>
+        <el-form-item class="filter-actions">
           <el-button type="primary" @click="load(1)">查询</el-button>
           <el-button @click="reset">重置</el-button>
         </el-form-item>
@@ -181,6 +181,8 @@ onMounted(load)
 </script>
 
 <style scoped>
+.filter-form { display: flex; flex-wrap: wrap; }
+.filter-form :deep(.filter-actions) { margin-left: auto; margin-right: 0; }
 .muted { color: var(--wb-ink-3); }
 .flow-wrap { padding: 4px 2px; }
 .flow-steps { margin: 8px 0 22px; }

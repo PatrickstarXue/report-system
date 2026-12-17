@@ -2,7 +2,7 @@
   <div>
     <el-card>
       <template #header><span style="font-size:16px;font-weight:600">报表查询</span></template>
-      <el-form :inline="true" :model="query" size="small">
+      <el-form class="filter-form" :inline="true" :model="query" size="small">
         <el-form-item label="报表名称">
           <el-select v-model="query.modelId" filterable placeholder="选择报表" style="width:230px" @change="onModelChange">
             <el-option v-for="m in models" :key="m.id" :label="m.modelName" :value="m.id" />
@@ -18,7 +18,7 @@
         <el-form-item label="筛选条件">
           <FilterConditions v-model="filters" :columns="columns" @submit="reload" />
         </el-form-item>
-        <el-form-item>
+        <el-form-item class="filter-actions">
           <el-button type="primary" :loading="loading" @click="reload">查询</el-button>
           <el-button @click="reset">重置</el-button>
         </el-form-item>
@@ -96,3 +96,8 @@ function reset() {
 }
 onMounted(loadBase)
 </script>
+
+<style scoped>
+.filter-form { display: flex; flex-wrap: wrap; }
+.filter-form :deep(.filter-actions) { margin-left: auto; margin-right: 0; }
+</style>
