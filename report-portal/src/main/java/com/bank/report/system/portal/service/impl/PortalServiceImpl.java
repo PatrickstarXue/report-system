@@ -182,7 +182,45 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
 
     @Override
     public List<ModuleWorkbenchVO> moduleFunctions() {
-        return buildModules(false, false);
+        // 元数据配置的「配置菜单功能」需要列出全部启用功能（未绑定的 enabled=0），
+        // 否则菜单一旦取消勾选就从列表里消失，页面上再也找不到、无法重新勾选回来。
+        List<MetaLookupApi.ModuleBrief> modules = metaLookupApi.enabledModules();
+        List<ModuleFunc> bindings = moduleFuncMapper.selectList(new QueryWrapper<ModuleFunc>().eq("DELETED", 0));
+        Map<String, Set<String>> boundByModule = new HashMap<>();
+        for (ModuleFunc binding : bindings) {
+            if (Integer.valueOf(1).equals(binding.getEnabled())) {
+                boundByModule.computeIfAbsent(binding.getModuleId(), k -> new HashSet<>()).add(binding.getFuncId());
+            }
+        }
+        List<PortalFunc> funcs = portalFuncMapper.selectList(new QueryWrapper<PortalFunc>()
+                .eq("STATUS", 1).eq("DELETED", 0).orderByAsc("SORT_NO"));
+
+        List<ModuleWorkbenchVO> result = new ArrayList<>();
+        for (MetaLookupApi.ModuleBrief module : modules) {
+            ModuleWorkbenchVO vo = new ModuleWorkbenchVO();
+            vo.setModuleId(module.getId());
+            vo.setModuleCode(module.getModuleCode());
+            vo.setModuleName(module.getModuleName());
+            vo.setRegulator(module.getRegulator());
+            vo.setReportCycle(module.getReportCycle());
+            vo.setStatus(module.getStatus());
+            Set<String> bound = boundByModule.getOrDefault(module.getId(), Collections.emptySet());
+            for (PortalFunc func : funcs) {
+                ModuleFunctionVO fvo = new ModuleFunctionVO();
+                fvo.setFuncId(func.getId());
+                fvo.setFuncCode(func.getFuncCode());
+                fvo.setFuncName(func.getFuncName());
+                fvo.setCategory(func.getCategory());
+                fvo.setPath(func.getMenuPath());
+                fvo.setIcon(func.getIcon());
+                fvo.setEnabled(bound.contains(func.getId()) ? 1 : 0);
+                fvo.setSortNo(func.getSortNo());
+                vo.getFunctions().add(fvo);
+            }
+            result.add(vo);
+        }
+        result.sort(Comparator.comparing(ModuleWorkbenchVO::getModuleCode));
+        return result;
     }
 
     @Override
@@ -213,7 +251,7 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
         for (ModuleFunc old : oldBindings) {
             if (!wanted.containsKey(old.getFuncId())) removedFuncIds.add(old.getFuncId());
         }
-        moduleFuncMapper.delete(new QueryWrapper<ModuleFunc>().eq("MODULE_ID", module.getId()));
+        moduleFuncMapper.hardDeleteByModuleId(module.getId());
 
         for (String funcId : removedFuncIds) {
             PortalFunc func = portalFuncMapper.selectById(funcId);
