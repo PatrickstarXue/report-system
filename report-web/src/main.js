@@ -11,8 +11,10 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
 import { applyTheme, readTheme } from './utils/theme'
+import { installGlassPointer } from './utils/glassPointer'
 
 applyTheme(readTheme())
+installGlassPointer()
 
 const app = createApp(App)
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
