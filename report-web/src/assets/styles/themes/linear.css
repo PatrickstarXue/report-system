@@ -141,3 +141,24 @@
 [data-theme="linear"] .el-dialog {
   box-shadow: var(--wb-shadow);
 }
+
+/* 固定列（sticky）必须用不透明底色盖住横向滚动到下方的列，否则表头文字会重叠 */
+[data-theme="linear"] .el-table th.el-table__cell.el-table-fixed-column--left,
+[data-theme="linear"] .el-table th.el-table__cell.el-table-fixed-column--right {
+  background: var(--wb-surface);
+}
+[data-theme="linear"] .el-table td.el-table__cell.el-table-fixed-column--left,
+[data-theme="linear"] .el-table td.el-table__cell.el-table-fixed-column--right {
+  background: var(--wb-surface);
+}
+[data-theme="linear"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell.el-table-fixed-column--left,
+[data-theme="linear"] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell.el-table-fixed-column--right {
+  background: var(--el-fill-color-lighter);
+}
+/* 前置 .el-table 提高权重，压过上面的斑马纹固定列规则，保证斑马行 hover 同样高亮 */
+[data-theme="linear"] .el-table .el-table__body tr:hover > td.el-table__cell.el-table-fixed-column--left,
+[data-theme="linear"] .el-table .el-table__body tr:hover > td.el-table__cell.el-table-fixed-column--right,
+[data-theme="linear"] .el-table .el-table__body tr.hover-row > td.el-table__cell.el-table-fixed-column--left,
+[data-theme="linear"] .el-table .el-table__body tr.hover-row > td.el-table__cell.el-table-fixed-column--right {
+  background: var(--wb-bg-soft);
+}
