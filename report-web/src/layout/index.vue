@@ -108,6 +108,10 @@
                     <span>{{ item.label }}</span>
                   </button>
                 </div>
+                <div class="theme-panel-row">
+                  <span class="theme-panel-row-label">降低透明度</span>
+                  <el-switch v-model="reduceTransparency" size="small" @change="switchReduceTransparency" />
+                </div>
               </template>
             </div>
           </el-popover>
@@ -161,7 +165,7 @@ import AiAssistant from '../components/AiAssistant.vue'
 import TabsView from '../components/TabsView.vue'
 import { onTodoChanged } from '../utils/todoBus'
 import { ensureTab, restoreTabs, clearTabs, routeKey } from '../store/tabs'
-import { THEMES, TONES, applyTheme, applyTone, currentTheme, selectedTone, themeSupportsTone } from '../utils/theme'
+import { THEMES, TONES, applyTheme, applyTone, currentTheme, selectedTone, themeSupportsTone, applyReduceTransparency, readReduceTransparency } from '../utils/theme'
 
 const route = useRoute()
 const router = useRouter()
@@ -184,6 +188,11 @@ const TONE_LABEL = { auto: '跟随系统', light: '浅色', dark: '深色' }
 function switchTone(value) {
   tone.value = applyTone(value)
   ElMessage.success({ message: `外观：${TONE_LABEL[value] || value}`, duration: 1200 })
+}
+const reduceTransparency = ref(readReduceTransparency())
+function switchReduceTransparency(value) {
+  reduceTransparency.value = applyReduceTransparency(value)
+  ElMessage.success({ message: value ? '已降低透明度' : '已恢复玻璃通透', duration: 1200 })
 }
 
 const mapOpen = ref(false)
@@ -435,6 +444,8 @@ onUnmounted(() => {
 .tone-item { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border: 1px solid var(--wb-line); border-radius: var(--wb-radius); background: transparent; color: var(--wb-ink-2); font-size: 12px; font-family: inherit; cursor: pointer; }
 .tone-item:hover { border-color: var(--wb-line-strong); }
 .tone-item.active { border-color: var(--wb-brand-line); background: var(--wb-brand-soft); color: var(--wb-ink); font-weight: 600; }
+.theme-panel-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 2px 0; }
+.theme-panel-row-label { font-size: 12px; color: var(--wb-ink-2); }
 .main { position: relative; background: var(--wb-bg); padding: 16px; overflow-y: auto; }
 .main.home-main { padding: 0; }
 .main.map-expanded { overflow: hidden; }

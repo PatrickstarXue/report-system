@@ -4,6 +4,7 @@
  */
 export const THEME_KEY = 'report-theme'
 export const TONE_KEY = 'report-tone'
+export const REDUCE_TRANSPARENCY_KEY = 'report-reduce-transparency'
 export const DEFAULT_THEME = 'classic'
 /* 默认跟随系统：Web 应用没有 macOS 那种系统级外观 API，
    让外观默认听 prefers-color-scheme，比强制一套明暗更接近 HIG 的主张 */
@@ -53,6 +54,7 @@ function paint(theme, tone) {
   if (effective === 'auto') effective = resolveAutoTone()
   root.setAttribute('data-theme', theme)
   root.setAttribute('data-tone', effective)
+  root.setAttribute('data-reduce-transparency', readReduceTransparency() ? 'true' : 'false')
 }
 
 function resolveAutoTone() {
@@ -98,4 +100,15 @@ export function currentTone() {
 /* 用户选的档位（可能是 auto），用于在切换面板里高亮正确的那一项 */
 export function selectedTone() {
   return readTone()
+}
+
+/* 降低透明度：仅玻璃主题生效，写入 html[data-reduce-transparency] */
+export function readReduceTransparency() {
+  try { return localStorage.getItem(REDUCE_TRANSPARENCY_KEY) === '1' } catch { return false }
+}
+
+export function applyReduceTransparency(value) {
+  try { localStorage.setItem(REDUCE_TRANSPARENCY_KEY, value ? '1' : '0') } catch { /* 隐私模式忽略 */ }
+  paint(currentTheme(), readTone())
+  return Boolean(value)
 }
