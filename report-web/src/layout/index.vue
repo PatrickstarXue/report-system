@@ -1,12 +1,12 @@
 <template>
   <el-container class="layout">
-    <el-aside v-if="route.path !== '/welcome'" width="220px" class="aside">
-      <div class="logo" @click="$router.push('/welcome')">
+    <el-aside v-if="route.path !== '/welcome'" :width="collapsed ? '64px' : '220px'" class="aside" :class="{ 'is-collapsed': collapsed }">
+      <div class="logo" title="返回首页" @click="$router.push('/welcome')">
         <span class="logo-mark">报</span>
         <span class="logo-text">报送系统</span>
       </div>
 
-      <button class="module-card" type="button" title="打开总地图" @click="openMap">
+      <button class="module-card" type="button" :title="collapsed ? '打开总地图（当前模块：' + activeModuleName + '）' : '打开总地图'" @click="openMap">
         <span class="module-card-text">
           <span class="module-card-label">当前模块</span>
           <span class="module-card-name">{{ activeModuleName }}</span>
@@ -14,11 +14,12 @@
         <el-icon class="module-card-icon"><Grid /></el-icon>
       </button>
 
-      <el-menu :default-active="route.fullPath" router background-color="var(--wb-side-bg)" text-color="var(--wb-side-text)" active-text-color="var(--wb-side-text-strong)">
+      <div class="menu-wrap" @click.capture="onMenuClickCapture">
+      <el-menu ref="menuRef" :default-active="route.fullPath" router background-color="var(--wb-side-bg)" text-color="var(--wb-side-text)" active-text-color="var(--wb-side-text-strong)">
         <template v-for="func in activeFunctions" :key="func.id || func.code || func.path">
-          <el-sub-menu v-if="func.children && func.children.length" :index="'group-' + func.code">
+          <el-sub-menu v-if="func.children && func.children.length" :index="'group-' + func.code" :data-menu-index="'group-' + func.code">
             <template #title>
-              <el-icon><component :is="iconFor(func)" /></el-icon>
+              <el-icon :title="collapsed ? func.name : undefined"><component :is="iconFor(func)" /></el-icon>
               <span>{{ func.name }}</span>
               <span v-if="badgeOf(func)" class="menu-badge">{{ badgeOf(func) }}</span>
             </template>
@@ -40,14 +41,22 @@
               </el-menu-item>
             </template>
           </el-sub-menu>
-          <el-menu-item v-else :index="func.path">
-            <el-icon><component :is="iconFor(func)" /></el-icon>
+          <el-menu-item v-else :index="func.path" :data-menu-index="func.path" :title="collapsed ? func.name : undefined">
+            <el-icon :title="collapsed ? func.name : undefined"><component :is="iconFor(func)" /></el-icon>
             <span>{{ func.name }}</span>
             <span v-if="badgeOf(func)" class="menu-badge">{{ badgeOf(func) }}</span>
           </el-menu-item>
         </template>
         <div v-if="!activeFunctions.length" class="empty-func">当前模块暂无可用功能</div>
       </el-menu>
+      </div>
+
+      <div class="aside-foot">
+        <button class="collapse-btn" type="button" :title="collapsed ? '展开菜单' : '收起菜单'" :aria-label="collapsed ? '展开菜单' : '收起菜单'" :aria-expanded="!collapsed" @click="toggleCollapsed">
+          <el-icon><component :is="collapsed ? 'Expand' : 'Fold'" /></el-icon>
+          <span v-if="!collapsed">收起菜单</span>
+        </button>
+      </div>
     </el-aside>
 
     <el-container>
@@ -157,7 +166,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import request from '../utils/request'
@@ -199,6 +208,37 @@ const mapOpen = ref(false)
 const mapLoading = ref(false)
 const mapCategories = ref([])
 const aiOpen = ref(false)
+
+/** 侧栏收缩：仅保留图标，点击图标展开；偏好本地持久化 */
+const SIDEBAR_COLLAPSED_KEY = 'report-sidebar-collapsed'
+const collapsed = ref(readSidebarCollapsed())
+const menuRef = ref(null)
+function readSidebarCollapsed() {
+  try { return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1' } catch { return false }
+}
+function setCollapsed(value) {
+  collapsed.value = value
+  try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, value ? '1' : '0') } catch { /* 隐私模式忽略 */ }
+}
+function toggleCollapsed() { setCollapsed(!collapsed.value) }
+
+/** 收缩态下点击图标：展开侧栏；点击分组则展开并展开该分组，点击叶子项则跳转对应页面 */
+function onMenuClickCapture(e) {
+  if (!collapsed.value) return
+  const title = e.target.closest('.el-sub-menu__title')
+  const item = e.target.closest('.el-menu-item')
+  if (!title && !item) return
+  e.preventDefault()
+  e.stopPropagation()
+  setCollapsed(false)
+  if (title) {
+    const index = title.parentElement?.getAttribute('data-menu-index')
+    if (index) nextTick(() => menuRef.value?.open(index))
+  } else if (item) {
+    const index = item.getAttribute('data-menu-index')
+    if (index && index !== route.fullPath) router.push(index)
+  }
+}
 
 /** 待办角标：按当前模块统计，待办事项显示总数，数据处理父级汇总待办数 */
 const taskCounts = ref({ total: 0, operate: 0, review: 0 })
@@ -400,7 +440,31 @@ onUnmounted(() => {
 
 <style scoped>
 .layout { height: 100%; }
-.aside { display: flex; flex-direction: column; background: var(--wb-side-bg); border-right: 1px solid var(--wb-side-border); overflow-y: auto; }
+.aside { display: flex; flex-direction: column; background: var(--wb-side-bg); border-right: 1px solid var(--wb-side-border); overflow: hidden; transition: width var(--wb-dur) var(--wb-ease); }
+.menu-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.aside :deep(.el-menu) { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 8px 18px; border-right: none; }
+.aside-foot { flex: none; padding: 8px 12px 12px; border-top: 1px solid var(--wb-side-border); }
+.collapse-btn { width: 100%; height: 36px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--wb-radius); background: transparent; color: var(--wb-side-text); font-family: inherit; font-size: 13px; cursor: pointer; transition: background-color var(--wb-dur) var(--wb-ease), color var(--wb-dur) var(--wb-ease); }
+.collapse-btn:hover { background: var(--wb-side-tint); color: var(--wb-side-text-strong); }
+.collapse-btn:focus-visible { outline: 2px solid var(--wb-side-text-strong); outline-offset: 1px; }
+.collapse-btn .el-icon { font-size: 15px; }
+/* 收缩态：仅展示图标，点击图标即展开 */
+.aside.is-collapsed .logo { padding: 0; justify-content: center; gap: 0; }
+.aside.is-collapsed .logo-text,
+.aside.is-collapsed .module-card-text { display: none; }
+.aside.is-collapsed .module-card { width: 40px; height: 40px; margin: 2px auto 10px; padding: 0; justify-content: center; }
+.aside.is-collapsed .module-card-icon { margin: 0; }
+.aside.is-collapsed .aside-foot { padding: 8px 8px 12px; }
+.aside.is-collapsed .collapse-btn { padding: 0; }
+.aside.is-collapsed :deep(.el-menu) { padding: 2px 8px 12px; }
+.aside.is-collapsed :deep(.el-menu-item),
+.aside.is-collapsed :deep(.el-sub-menu__title) { padding: 0 !important; justify-content: center; position: relative; }
+.aside.is-collapsed :deep(.el-icon) { margin-right: 0; }
+.aside.is-collapsed :deep(.el-menu--inline) { display: none; }
+.aside.is-collapsed :deep(.el-sub-menu__icon-arrow) { display: none; }
+.aside.is-collapsed :deep(.el-menu-item > span:not(.menu-badge)),
+.aside.is-collapsed :deep(.el-sub-menu__title > span:not(.menu-badge)) { display: none; }
+.aside.is-collapsed :deep(.menu-badge) { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 8px; width: 8px; height: 8px; padding: 0; margin: 0; overflow: hidden; border-radius: 50%; font-size: 0; line-height: 1; color: transparent; }
 .logo { flex: none; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: var(--wb-side-text-strong); cursor: pointer; }
 .logo-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--wb-radius); background: var(--wb-side-mark-bg); border: 1px solid var(--wb-side-mark-border); color: var(--wb-side-mark-ink, var(--wb-side-text-strong)); font-size: 13px; font-weight: 600; }
 .logo-text { font-size: 16px; font-weight: 600; letter-spacing: .04em; }
@@ -412,7 +476,6 @@ onUnmounted(() => {
 .module-card-label { font-size: 11px; line-height: 1; letter-spacing: .08em; color: var(--wb-side-text); }
 .module-card-name { font-size: 14px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
 .module-card-icon { flex: none; font-size: 14px; color: var(--wb-side-text); }
-.aside :deep(.el-menu) { flex: 1; padding: 2px 8px 18px; border-right: none; }
 .aside :deep(.el-menu-item), .aside :deep(.el-sub-menu__title) { height: 40px; line-height: 40px; margin: 2px 0; border-radius: var(--wb-radius); }
 .aside :deep(.el-menu-item:hover), .aside :deep(.el-sub-menu__title:hover) { background: var(--wb-side-tint); }
 .aside :deep(.el-icon) { margin-right: 8px; font-size: 15px; }
