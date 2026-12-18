@@ -23,10 +23,10 @@
 
       <el-alert v-if="offline" type="warning" :closable="false" :title="offlineMessage" style="margin-bottom:12px" />
 
-      <el-table :data="rows" border stripe size="small" v-loading="loading" height="calc(100vh - 300px)">
-        <el-table-column type="index" label="#" width="50" fixed="left" />
+      <el-table :data="rows" border stripe size="small" v-loading="loading" max-height="calc(100vh - 320px)">
+        <el-table-column type="index" label="#" width="44" fixed="left" />
         <el-table-column v-for="c in columns" :key="c.code" :prop="c.code" :label="c.name"
-          min-width="150" show-overflow-tooltip>
+          min-width="112" show-overflow-tooltip>
           <template #header>
             <div class="col-head">
               <span class="col-title">{{ c.name }}</span>
