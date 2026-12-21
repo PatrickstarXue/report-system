@@ -474,7 +474,7 @@ onUnmounted(() => {
 .module-card:focus-visible { outline: 2px solid var(--wb-side-text-strong); outline-offset: 2px; }
 .module-card-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .module-card-label { font-size: 11px; line-height: 1; letter-spacing: .08em; color: var(--wb-side-text); }
-.module-card-name { font-size: 14px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+.module-card-name { font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
 .module-card-icon { flex: none; font-size: 14px; color: var(--wb-side-text); }
 .aside :deep(.el-menu-item), .aside :deep(.el-sub-menu__title) { height: 40px; line-height: 40px; margin: 2px 0; border-radius: var(--wb-radius); }
 .aside :deep(.el-menu-item:hover), .aside :deep(.el-sub-menu__title:hover) { background: var(--wb-side-tint); }

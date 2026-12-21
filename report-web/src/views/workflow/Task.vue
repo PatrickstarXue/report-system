@@ -82,16 +82,18 @@
         <el-table-column prop="createTime" label="到达时间" width="155">
           <template #default="{ row }">{{ fmt(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
+        <el-table-column label="操作" :width="isDone ? 160 : 220" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openReportData(row)">处理</el-button>
-            <el-button link type="primary" @click="openFlow(row)">流程图</el-button>
-            <template v-if="row.status === 'PENDING'">
-              <el-button link type="success" @click="openApprove(row, 'APPROVE')">通过</el-button>
-              <el-button link type="danger" @click="openApprove(row, 'REJECT')">驳回</el-button>
-              <el-button v-if="row.canDelete" link type="warning" @click="deleteTodo(row)">删除</el-button>
-            </template>
-            <el-button v-else-if="isDone && row.canWithdraw" link type="warning" @click="withdraw(row)">撤回</el-button>
+            <div class="op-buttons">
+              <el-button link type="primary" @click="openReportData(row)">处理</el-button>
+              <el-button link type="primary" @click="openFlow(row)">流程图</el-button>
+              <template v-if="row.status === 'PENDING'">
+                <el-button link type="success" @click="openApprove(row, 'APPROVE')">通过</el-button>
+                <el-button link type="danger" @click="openApprove(row, 'REJECT')">驳回</el-button>
+                <el-button v-if="row.canDelete" link type="warning" @click="deleteTodo(row)">删除</el-button>
+              </template>
+              <el-button v-else-if="isDone && row.canWithdraw" link type="warning" @click="withdraw(row)">撤回</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -523,6 +525,8 @@ onUnmounted(() => { if (offTodoChanged) offTodoChanged() })
 .filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .filter-actions { margin-left: auto; display: flex; gap: 8px; }
 .pager { margin-top: 14px; justify-content: flex-end; }
+.op-buttons { display: flex; flex-wrap: wrap; justify-content: center; row-gap: 4px; }
+.op-buttons :deep(.el-button) { margin: 0; width: 33.33%; padding: 2px 0; }
 .muted { color: var(--wb-ink-4); }
 .opinion-text { white-space: pre-wrap; line-height: 1.6; }
 .flow-wrap { padding: 4px 2px; }
