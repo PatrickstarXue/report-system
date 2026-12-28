@@ -345,7 +345,7 @@ const iconMap = {
   refresh: 'Refresh', search: 'Search', warning: 'Warning', 'data-line': 'DataLine',
   grid: 'Grid', 'office-building': 'OfficeBuilding', user: 'User',
   'user-settings': 'UserFilled', lock: 'Lock', collection: 'Collection',
-  'magic-stick': 'MagicStick', 'data-analysis': 'DataAnalysis'
+  'magic-stick': 'MagicStick', 'data-analysis': 'DataAnalysis', monitor: 'Monitor'
 }
 /** 库里未配置图标时，按功能编码/路径兜底，保证每条菜单都有图标 */
 const codeIcons = {
@@ -369,6 +369,7 @@ const codeIcons = {
   datawarehouse: 'Files',
   job: 'Setting',
   plan: 'Bell',
+  monitor: 'Monitor',
   org: 'OfficeBuilding',
   user: 'User',
   role: 'UserFilled',

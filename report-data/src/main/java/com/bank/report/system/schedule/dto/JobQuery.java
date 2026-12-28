@@ -8,4 +8,6 @@ public class JobQuery {
     private Integer pageSize = 20;
     private String keyword;
     private Integer status;
+    private String jobType;
+    private String category;
 }

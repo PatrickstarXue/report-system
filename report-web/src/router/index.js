@@ -20,6 +20,7 @@ const routes = [
       { path: 'module/file', component: () => import('../views/module/FileManage.vue'), meta: { title: '文件与报文' } },
       { path: 'schedule/job', component: () => import('../views/schedule/Job.vue'), meta: { title: '作业管理' } },
       { path: 'schedule/plan', component: () => import('../views/schedule/Plan.vue'), meta: { title: '计划管理' } },
+      { path: 'schedule/monitor', component: () => import('../views/schedule/Monitor.vue'), meta: { title: '调度监控' } },
       { path: 'monitor/alert', component: () => import('../views/monitor/Alert.vue'), meta: { title: '预警监控' } },
       { path: 'monitor/error', component: () => import('../views/monitor/ErrorHandle.vue'), meta: { title: '差错处理' } },
       { path: 'system/org', component: () => import('../views/system/Org.vue'), meta: { title: '机构管理' } },

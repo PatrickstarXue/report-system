@@ -14,6 +14,7 @@ import com.bank.report.system.schedule.mapper.SysJobExecutionMapper;
 import com.bank.report.system.schedule.mapper.SysJobMapper;
 import com.bank.report.system.schedule.mapper.SysJobPlanMapper;
 import com.bank.report.system.schedule.service.JobService;
+import com.bank.report.system.schedule.service.JavaJobRegistry;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -34,7 +35,9 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,18 +57,40 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
     @org.springframework.beans.factory.annotation.Qualifier("gbaseJdbcTemplate")
     private JdbcTemplate gbaseJdbcTemplate;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private JavaJobRegistry javaJobRegistry;
 
     @Override
     public PageResult<SysJob> page(JobQuery query) {
         QueryWrapper<SysJob> w = new QueryWrapper<>();
         if (StringUtils.hasText(query.getKeyword())) {
             String kw = query.getKeyword().trim();
-            w.and(x -> x.like("JOB_NAME", kw).or().like("JOB_CODE", kw).or().like("PROC_NAME", kw));
+            w.and(x -> x.like("JOB_NAME", kw).or().like("JOB_CODE", kw)
+                    .or().like("PROC_NAME", kw).or().like("JOB_DESC", kw));
         }
         if (query.getStatus() != null) w.eq("STATUS", query.getStatus());
+        if (StringUtils.hasText(query.getJobType())) w.eq("JOB_TYPE", query.getJobType().trim().toUpperCase(Locale.ROOT));
+        if (StringUtils.hasText(query.getCategory())) w.eq("CATEGORY", query.getCategory().trim());
         w.orderByDesc("CREATE_TIME");
         IPage<SysJob> p = page(new Page<>(query.getPageNum(), query.getPageSize()), w);
         return PageResult.of(p);
+    }
+
+    @Override
+    public List<String> categories() {
+        List<Object> raw = baseMapper.selectObjs(new QueryWrapper<SysJob>()
+                .select("DISTINCT CATEGORY").isNotNull("CATEGORY").orderByAsc("CATEGORY"));
+        List<String> out = new ArrayList<>();
+        if (raw != null) {
+            for (Object o : raw) {
+                if (o != null && !o.toString().trim().isEmpty()) out.add(o.toString().trim());
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public List<Map<String, String>> javaHandlers() {
+        return javaJobRegistry.options();
     }
 
     @Override
@@ -76,13 +101,32 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         if (!StringUtils.hasText(job.getJobName())) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "请输入作业名称");
         }
-        validateProcName(job.getProcName());
-        if (!StringUtils.hasText(job.getDbType())) job.setDbType("DM");
-        String dbType = job.getDbType().toUpperCase(java.util.Locale.ROOT);
-        if (!"DM".equals(dbType) && !"GBASE".equals(dbType)) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "仅支持达梦 DM / GBase 存储过程");
+        String jobType = StringUtils.hasText(job.getJobType())
+                ? job.getJobType().trim().toUpperCase(Locale.ROOT) : "PROC";
+        if (!"PROC".equals(jobType) && !"JAVA".equals(jobType)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "作业类型仅支持 PROC / JAVA");
         }
-        job.setDbType(dbType);
+        job.setJobType(jobType);
+        if (!StringUtils.hasText(job.getCategory())) job.setCategory("通用作业");
+        job.setCategory(job.getCategory().trim());
+
+        if ("JAVA".equals(jobType)) {
+            if (!StringUtils.hasText(job.getJavaCode()) || !javaJobRegistry.exists(job.getJavaCode())) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "请选择已注册的 JAVA 作业接口");
+            }
+            job.setJavaCode(job.getJavaCode().trim());
+            job.setProcName("JAVA:" + job.getJavaCode().trim());
+            job.setDbType("JAVA");
+        } else {
+            validateProcName(job.getProcName());
+            if (!StringUtils.hasText(job.getDbType())) job.setDbType("DM");
+            String dbType = job.getDbType().toUpperCase(Locale.ROOT);
+            if (!"DM".equals(dbType) && !"GBASE".equals(dbType)) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "仅支持达梦 DM / GBase 存储过程");
+            }
+            job.setDbType(dbType);
+            job.setJavaCode(null);
+        }
         if (job.getStatus() == null) job.setStatus(1);
         SysJob exists = getOne(new QueryWrapper<SysJob>()
                 .eq("JOB_CODE", job.getJobCode().trim())
@@ -95,11 +139,25 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
 
     @Override
     public void deleteJob(String id) {
-        Long count = planMapper.selectCount(new QueryWrapper<SysJobPlan>().eq("JOB_ID", id));
-        if (count != null && count > 0) {
-            throw new BusinessException(ResultCode.BUSINESS_ERROR, "该作业已绑定计划，请先删除对应计划");
+        List<SysJobPlan> plans = planMapper.selectList(null);
+        for (SysJobPlan plan : plans) {
+            if (id.equals(plan.getJobId()) || graphReferences(plan.getGraphDef(), id)) {
+                throw new BusinessException(ResultCode.BUSINESS_ERROR, "该作业已被计划引用，请先移除或删除对应计划");
+            }
         }
         removeById(id);
+    }
+
+    private boolean graphReferences(String graphDef, String jobId) {
+        if (!StringUtils.hasText(graphDef)) return false;
+        try {
+            com.bank.report.system.schedule.dto.JobGraph graph =
+                    objectMapper.readValue(graphDef, com.bank.report.system.schedule.dto.JobGraph.class);
+            return graph.getNodes() != null && graph.getNodes().stream()
+                    .anyMatch(n -> jobId.equals(n.getJobId()));
+        } catch (Exception e) {
+            return graphDef.contains(jobId);
+        }
     }
 
     @Override
@@ -117,18 +175,27 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
 
     @Override
     public String execute(String jobId, String planId, String triggerType) {
+        return execute(jobId, planId, triggerType, null, null);
+    }
+
+    @Override
+    public String execute(String jobId, String planId, String triggerType, String runId, String period) {
         SysJob job = getById(jobId);
         if (job == null) throw new BusinessException(ResultCode.DATA_NOT_FOUND, "作业不存在");
         if (!Integer.valueOf(1).equals(job.getStatus())) {
             throw new BusinessException(ResultCode.BUSINESS_ERROR, "作业已停用，不能执行");
         }
+        String jobType = StringUtils.hasText(job.getJobType()) ? job.getJobType().toUpperCase(Locale.ROOT) : "PROC";
 
         String trigger = StringUtils.hasText(triggerType) ? triggerType : TRIGGER_MANUAL;
         LocalDateTime start = LocalDateTime.now();
         SysJobExecution execution = new SysJobExecution();
         execution.setJobId(job.getId());
         execution.setJobName(job.getJobName());
+        execution.setJobType(jobType);
         execution.setPlanId(planId);
+        execution.setRunId(runId);
+        execution.setPeriod(period);
         execution.setTriggerType(trigger);
         execution.setStatus(STATUS_RUNNING);
         execution.setStartTime(start);
@@ -138,12 +205,16 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         executionMapper.insert(execution);
 
         try {
-            callProcedure(job.getProcName(), job.getParamDef(), job.getDbType());
+            if ("JAVA".equals(jobType)) {
+                callJavaHandler(job.getJavaCode(), job.getParamDef());
+            } else {
+                callProcedure(job.getProcName(), job.getParamDef(), job.getDbType());
+            }
             finish(execution, STATUS_SUCCESS, "执行成功", start);
             return execution.getId();
         } catch (Exception e) {
             finish(execution, STATUS_FAILED, truncate(e.getMessage() == null ? e.toString() : e.getMessage()), start);
-            throw new BusinessException(ResultCode.DB_ERROR, "存储过程执行失败：" + e.getMessage());
+            throw new BusinessException(ResultCode.DB_ERROR, "作业执行失败：" + e.getMessage());
         }
     }
 
@@ -152,10 +223,31 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         QueryWrapper<SysJobExecution> w = new QueryWrapper<>();
         if (StringUtils.hasText(query.getJobId())) w.eq("JOB_ID", query.getJobId());
         if (StringUtils.hasText(query.getPlanId())) w.eq("PLAN_ID", query.getPlanId());
+        if (StringUtils.hasText(query.getRunId())) w.eq("RUN_ID", query.getRunId());
+        if (StringUtils.hasText(query.getPeriod())) w.eq("PERIOD", query.getPeriod());
         if (StringUtils.hasText(query.getStatus())) w.eq("STATUS", query.getStatus());
+        if (StringUtils.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            w.and(x -> x.like("JOB_NAME", kw).or().like("MESSAGE", kw));
+        }
         w.orderByDesc("START_TIME");
         IPage<SysJobExecution> p = executionMapper.selectPage(new Page<>(query.getPageNum(), query.getPageSize()), w);
         return PageResult.of(p);
+    }
+
+    private void callJavaHandler(String javaCode, String paramDef) throws Exception {
+        Map<String, Object> params = new LinkedHashMap<>();
+        if (StringUtils.hasText(paramDef)) {
+            List<Map<String, Object>> rows = objectMapper.readValue(paramDef,
+                    new TypeReference<List<Map<String, Object>>>() {});
+            for (Map<String, Object> row : rows) {
+                Object name = row == null ? null : row.get("name");
+                if (name != null && !String.valueOf(name).trim().isEmpty()) {
+                    params.put(String.valueOf(name).trim(), row.get("value"));
+                }
+            }
+        }
+        javaJobRegistry.execute(javaCode, params);
     }
 
     private void finish(SysJobExecution execution, String status, String message, LocalDateTime start) {

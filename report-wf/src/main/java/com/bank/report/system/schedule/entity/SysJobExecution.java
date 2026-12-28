@@ -16,7 +16,10 @@ public class SysJobExecution extends BaseEntity {
 
     private String jobId;
     private String jobName;
+    private String jobType;
     private String planId;
+    private String runId;
+    private String period;
     private String triggerType;
     private String status;
     private LocalDateTime startTime;

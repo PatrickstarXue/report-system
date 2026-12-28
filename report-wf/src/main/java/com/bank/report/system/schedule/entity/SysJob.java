@@ -14,7 +14,12 @@ public class SysJob extends BaseEntity {
 
     private String jobCode;
     private String jobName;
+    /** PROC=存储过程、JAVA=JAVA接口 */
+    private String jobType;
+    private String category;
+    private String jobDesc;
     private String procName;
+    private String javaCode;
     private String paramDef;
     private String dbType;
     private Integer status;

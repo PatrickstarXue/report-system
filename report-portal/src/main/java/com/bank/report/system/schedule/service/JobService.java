@@ -7,9 +7,16 @@ import com.bank.report.system.schedule.entity.SysJob;
 import com.bank.report.system.schedule.entity.SysJobExecution;
 import com.baomidou.mybatisplus.extension.service.IService;
 
+import java.util.List;
+import java.util.Map;
+
 public interface JobService extends IService<SysJob> {
 
     PageResult<SysJob> page(JobQuery query);
+
+    List<String> categories();
+
+    List<Map<String, String>> javaHandlers();
 
     void saveJob(SysJob job);
 
@@ -20,6 +27,8 @@ public interface JobService extends IService<SysJob> {
     String execute(String jobId);
 
     String execute(String jobId, String planId, String triggerType);
+
+    String execute(String jobId, String planId, String triggerType, String runId, String period);
 
     PageResult<SysJobExecution> executions(ExecutionQuery query);
 }

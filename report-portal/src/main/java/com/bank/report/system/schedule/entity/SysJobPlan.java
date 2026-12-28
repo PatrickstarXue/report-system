@@ -28,4 +28,6 @@ public class SysJobPlan extends BaseEntity {
     private LocalDateTime lastRunTime;
     private Integer status;
     private String remark;
+    /** 多作业编排 DAG JSON */
+    private String graphDef;
 }

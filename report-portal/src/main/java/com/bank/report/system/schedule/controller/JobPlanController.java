@@ -4,6 +4,8 @@ import com.bank.report.common.annotation.AuditLog;
 import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.common.api.PageResult;
 import com.bank.report.common.api.Result;
+import com.bank.report.common.api.ResultCode;
+import com.bank.report.common.exception.BusinessException;
 import com.bank.report.system.schedule.dto.PlanQuery;
 import com.bank.report.system.schedule.entity.SysJobPlan;
 import com.bank.report.system.schedule.service.JobPlanService;
@@ -21,6 +23,14 @@ public class JobPlanController {
     @RequirePermission("menu:schedule:plan")
     public Result<PageResult<SysJobPlan>> page(PlanQuery query) {
         return Result.ok(planService.page(query));
+    }
+
+    @GetMapping("/{id}")
+    @RequirePermission("menu:schedule:plan")
+    public Result<SysJobPlan> detail(@PathVariable("id") String id) {
+        SysJobPlan plan = planService.getById(id);
+        if (plan == null) throw new BusinessException(ResultCode.DATA_NOT_FOUND, "计划不存在");
+        return Result.ok(plan);
     }
 
     @PostMapping
@@ -45,5 +55,19 @@ public class JobPlanController {
     public Result<Void> toggle(@PathVariable("id") String id, @RequestParam("status") Integer status) {
         planService.toggle(id, status);
         return Result.ok();
+    }
+
+    @PostMapping("/{id}/execute")
+    @RequirePermission("schedule:plan:execute")
+    @AuditLog(module = "数据调度", operation = "手动执行计划", type = "OTHER")
+    public Result<String> execute(@PathVariable("id") String id) {
+        return Result.ok(planService.execute(id));
+    }
+
+    @PostMapping("/{id}/copy")
+    @RequirePermission("schedule:plan:copy")
+    @AuditLog(module = "数据调度", operation = "复制计划", type = "UPDATE")
+    public Result<String> copy(@PathVariable("id") String id) {
+        return Result.ok(planService.copy(id));
     }
 }

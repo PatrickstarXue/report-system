@@ -13,5 +13,9 @@ public interface JobPlanService extends IService<SysJobPlan> {
 
     void toggle(String id, Integer status);
 
+    String execute(String planId);
+
+    String copy(String planId);
+
     void runDuePlans();
 }
