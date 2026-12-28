@@ -1,5 +1,6 @@
 package com.bank.report.ai.controller;
 
+import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.ai.dto.BriefVO;
 import com.bank.report.ai.service.BriefService;
 import com.bank.report.common.api.Result;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 结果缓存到 SYS_AI_INSIGHT，页面可随时查看上一次简报。
  */
 @RestController
+@RequirePermission("ai:use")
 @RequestMapping("/api/ai/brief")
 public class BriefController {
 

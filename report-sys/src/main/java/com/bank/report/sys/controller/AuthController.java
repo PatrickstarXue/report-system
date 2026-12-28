@@ -3,11 +3,13 @@ package com.bank.report.sys.controller;
 import com.bank.report.common.annotation.AuditLog;
 import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.common.api.Result;
+import com.bank.report.sys.dto.CaptchaVO;
 import com.bank.report.sys.dto.LoginRequest;
 import com.bank.report.sys.dto.LoginResponse;
 import com.bank.report.sys.dto.PasswordChangeRequest;
 import com.bank.report.sys.interceptor.AuthInterceptor;
 import com.bank.report.sys.service.AuthService;
+import com.bank.report.sys.service.LoginProtectionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +32,14 @@ public class AuthController {
 
     @Autowired
     private AuthService authService;
+
+    @Autowired
+    private LoginProtectionService loginProtectionService;
+
+    @GetMapping("/captcha")
+    public Result<CaptchaVO> captcha() {
+        return Result.ok(loginProtectionService.generateCaptcha());
+    }
 
     @PostMapping("/login")
     @AuditLog(module = "统一认证", operation = "用户登录", type = "LOGIN")
@@ -64,8 +74,7 @@ public class AuthController {
     @PostMapping("/reset/{userId}")
     @RequirePermission("system:user:reset")
     @AuditLog(module = "统一认证", operation = "重置密码", type = "UPDATE")
-    public Result<Void> resetPassword(@PathVariable("userId") String userId) {
-        authService.resetPassword(userId);
-        return Result.ok();
+    public Result<String> resetPassword(@PathVariable("userId") String userId) {
+        return Result.ok(authService.resetPassword(userId));
     }
 }

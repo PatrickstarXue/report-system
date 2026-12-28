@@ -1,1 +1,2 @@
+org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
 com.bank.report.common.web.config.GatewayAuthAutoConfiguration

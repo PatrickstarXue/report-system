@@ -46,30 +46,54 @@ public class ReportDictServiceImpl implements ReportDictService {
             "字段中文名", "字段类型", "主键", "是否允许空值"
     };
 
+    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList(COLS));
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Override
-    public PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String keyword) {
+    public PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String keyword,
+                                                String filters, String sortField, String sortOrder) {
         int pn = pageNum == null || pageNum < 1 ? 1 : pageNum;
         int ps = pageSize == null || pageSize < 1 ? 20 : pageSize;
         StringBuilder where = new StringBuilder(" WHERE DELETED = 0 ");
         List<Object> args = new ArrayList<>();
+        appendKeyword(where, args, keyword);
+        for (DictQuerySupport.Filter f : DictQuerySupport.parseFilters(filters, ALLOWED)) {
+            DictQuerySupport.appendColumnFilter(where, args, f);
+        }
+        String order = DictQuerySupport.orderClause(sortField, sortOrder, ALLOWED,
+                " ORDER BY MODULE_CODE, TABLE_NAME_EN, FIELD_SEQ");
+        Long total = jdbcTemplate.queryForObject(
+                "SELECT COUNT(1) FROM SYS_REPORT_DICT" + where, Long.class, args.toArray());
+        String sql = "SELECT * FROM SYS_REPORT_DICT" + where + order + " LIMIT ? OFFSET ?";
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(ps);
+        pageArgs.add((pn - 1) * ps);
+        List<Map<String, Object>> rows = jdbcTemplate.query(sql, (rs, i) -> row(rs), pageArgs.toArray());
+        return new PageResult<>(rows, total == null ? 0 : total, ps, pn);
+    }
+
+    @Override
+    public List<String> columnValues(String field, String keyword) {
+        String col = DictQuerySupport.allowedColumn(field, ALLOWED);
+        if (col == null) return java.util.Collections.emptyList();
+        StringBuilder where = new StringBuilder(" WHERE DELETED = 0 ");
+        List<Object> args = new ArrayList<>();
+        appendKeyword(where, args, keyword);
+        List<String> rows = jdbcTemplate.query(
+                "SELECT DISTINCT " + col + " FROM SYS_REPORT_DICT" + where + " ORDER BY " + col,
+                (rs, i) -> rs.getString(1), args.toArray());
+        return DictQuerySupport.normalizeValues(rows);
+    }
+
+    private void appendKeyword(StringBuilder where, List<Object> args, String keyword) {
         if (StringUtils.hasText(keyword)) {
             String kw = "%" + keyword.trim() + "%";
             where.append(" AND (MODULE_CODE LIKE ? OR TABLE_NAME_EN LIKE ? OR TABLE_NAME_CN LIKE ?"
                     + " OR FIELD_NAME_EN LIKE ? OR FIELD_NAME_CN LIKE ?) ");
             args.add(kw); args.add(kw); args.add(kw); args.add(kw); args.add(kw);
         }
-        Long total = jdbcTemplate.queryForObject(
-                "SELECT COUNT(1) FROM SYS_REPORT_DICT" + where, Long.class, args.toArray());
-        String sql = "SELECT * FROM SYS_REPORT_DICT" + where.toString()
-                + " ORDER BY MODULE_CODE, TABLE_NAME_EN, FIELD_SEQ LIMIT ? OFFSET ?";
-        List<Object> pageArgs = new ArrayList<>(args);
-        pageArgs.add(ps);
-        pageArgs.add((pn - 1) * ps);
-        List<Map<String, Object>> rows = jdbcTemplate.query(sql, (rs, i) -> row(rs), pageArgs.toArray());
-        return new PageResult<>(rows, total == null ? 0 : total, ps, pn);
     }
 
     @Override

@@ -39,10 +39,10 @@ public class MessageServiceImpl implements MessageService {
 
     @Override
     public PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String msgType, boolean unreadOnly) {
-        LoginUser user = UserContext.get();
-        if (user == null) return PageResult.of(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pageNum, pageSize));
         int pn = pageNum == null || pageNum <= 0 ? 1 : pageNum;
         int ps = pageSize == null || pageSize <= 0 ? 10 : Math.min(pageSize, 100);
+        LoginUser user = UserContext.get();
+        if (user == null) return PageResult.of(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(pn, ps));
         StringBuilder where = new StringBuilder(" RECEIVER_ID = ? AND DELETED = 0 ");
         List<Object> args = new ArrayList<>();
         args.add(user.getUserId());
@@ -54,8 +54,9 @@ public class MessageServiceImpl implements MessageService {
         Long totalObj = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM SYS_MESSAGE WHERE " + where, Long.class, args.toArray());
         long total = totalObj == null ? 0 : totalObj;
+        long offset = (long) (pn - 1) * ps;
         String sql = "SELECT * FROM SYS_MESSAGE WHERE " + where
-                + " ORDER BY CREATE_TIME DESC LIMIT " + ps + " OFFSET " + (pn - 1) * ps;
+                + " ORDER BY CREATE_TIME DESC LIMIT " + ps + " OFFSET " + offset;
         List<Map<String, Object>> records = jdbcTemplate.query(sql, ROW_MAPPER, args.toArray());
         enrichTodoDone(records, user.getUserId());
         com.baomidou.mybatisplus.extension.plugins.pagination.Page<Map<String, Object>> page =

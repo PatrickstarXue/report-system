@@ -44,7 +44,10 @@ public class WorkflowStatusListener {
         }
     }
 
-    /** 数据报送流程终审：把审批结果回写到报表生成记录的说明字段 */
+    private static final String TAG_APPROVED = "数据报送审批通过";
+    private static final String TAG_REJECTED = "数据报送审批驳回";
+
+    /** 数据报送流程终审：审批结果回写说明字段；重复审批只保留最新一条结论，意见为空时不追加冒号 */
     private void onDataReportCompleted(WorkflowCompletedEvent event) {
         if (!"APPROVED".equals(event.getResult()) && !"REJECTED".equals(event.getResult())) return;
         String bizId = event.getBizId();
@@ -55,14 +58,33 @@ public class WorkflowStatusListener {
         List<SysReportGeneration> records = generationMapper.selectList(new QueryWrapper<SysReportGeneration>()
                 .eq("MODEL_ID", modelId).eq("PERIOD", period));
         if (records == null) return;
-        String tag = "APPROVED".equals(event.getResult()) ? "数据报送审批通过" : "数据报送审批驳回";
+        String tag = "APPROVED".equals(event.getResult()) ? TAG_APPROVED : TAG_REJECTED;
+        String opinion = event.getOpinion() == null ? "" : event.getOpinion().trim();
         for (SysReportGeneration g : records) {
-            String old = g.getMessage() == null ? "" : g.getMessage();
-            String msg = (old.length() > 800 ? old.substring(0, 800) : old) + "；" + tag
-                    + (event.getOpinion() == null ? "" : "：" + event.getOpinion());
-            g.setMessage(msg.length() > 2000 ? msg.substring(0, 2000) : msg);
+            String msg = composeMessage(g.getMessage(), tag, opinion);
+            if (msg.equals(g.getMessage())) continue;
+            g.setMessage(msg);
             g.setUpdateTime(LocalDateTime.now());
             generationMapper.updateById(g);
         }
+    }
+
+    /** 剥离已有审批段后仅保留一条最新结论；历史重复追加的数据在此一并收敛 */
+    static String composeMessage(String old, String tag, String opinion) {
+        String base = old == null ? "" : old;
+        int cutApproved = base.indexOf("；" + TAG_APPROVED);
+        int cutRejected = base.indexOf("；" + TAG_REJECTED);
+        int cut = cutApproved < 0 ? cutRejected : (cutRejected < 0 ? cutApproved : Math.min(cutApproved, cutRejected));
+        if (cut >= 0) {
+            base = base.substring(0, cut);
+        } else if (base.startsWith(TAG_APPROVED) || base.startsWith(TAG_REJECTED)) {
+            base = "";
+        }
+        base = base.trim();
+        if (base.length() > 800) base = base.substring(0, 800);
+        String op = opinion == null ? "" : opinion.trim();
+        String seg = tag + (op.isEmpty() ? "" : "：" + op);
+        String msg = base.isEmpty() ? seg : base + "；" + seg;
+        return msg.length() > 2000 ? msg.substring(0, 2000) : msg;
     }
 }

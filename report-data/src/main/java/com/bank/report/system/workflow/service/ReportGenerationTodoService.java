@@ -77,7 +77,7 @@ public class ReportGenerationTodoService {
         List<String> ids = new ArrayList<>();
         for (WfInstance i : instances) ids.add(i.getId());
         Long count = taskMapper.selectCount(new QueryWrapper<WfTask>()
-                .in("INSTANCE_ID", ids).ne("STATUS", "PENDING"));
+                .in("INSTANCE_ID", ids).in("STATUS", "APPROVED", "REJECTED"));
         return count != null && count > 0;
     }
 

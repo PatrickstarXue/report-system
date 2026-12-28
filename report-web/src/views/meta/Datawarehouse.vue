@@ -33,7 +33,7 @@
           <el-input v-model="form.strategyDesc" size="small" placeholder="策略描述" style="width:240px" />
         </div>
         <el-input v-model="form.sqlText" type="textarea" :rows="8" class="sql-input"
-          placeholder="SELECT * FROM SYS_META_MODULE WHERE MODULE_CODE = ?" />
+          placeholder="SELECT * FROM RPT_XXX WHERE LOAD_DT = ?" />
         <div class="form-row bottom">
           <el-input v-model="form.params" size="small" placeholder="参数按 ? 顺序用逗号分隔" style="width:280px" />
           <div class="spacer" />
@@ -100,11 +100,13 @@ async function loadStrategies() {
 }
 
 async function execute() {
+  if (!form.id) {
+    ElMessage.warning('请先保存策略后再执行')
+    return
+  }
   executing.value = true
   try {
-    const res = await request.post('/datawarehouse/execute', {
-      dbType: form.dbType, sqlType: form.sqlType, sqlText: form.sqlText, params: form.params
-    })
+    const res = await request.post('/datawarehouse/execute', { strategyId: form.id })
     result.value = res.data || null
     filterField.value = result.value?.columns?.[0] || ''
     filterValue.value = ''
@@ -113,11 +115,12 @@ async function execute() {
 }
 
 async function save() {
-  await request.post('/datawarehouse/strategy', {
+  const res = await request.post('/datawarehouse/strategy', {
     id: form.id || undefined, dbType: form.dbType, sqlType: form.sqlType,
     strategyName: form.strategyName, strategyDesc: form.strategyDesc,
     sqlText: form.sqlText, paramText: form.params, status: 1
   })
+  if (res.data) form.id = res.data
   ElMessage.success('已保存')
   await loadStrategies()
 }

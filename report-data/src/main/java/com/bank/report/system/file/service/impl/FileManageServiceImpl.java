@@ -18,6 +18,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -37,12 +40,29 @@ public class FileManageServiceImpl implements FileManageService {
     private static final Set<String> ALLOWED_TYPES =
             new HashSet<>(Arrays.asList("REPORT", "ATTACH", "PROOF", "OTHER"));
 
+    /** 上传扩展名白名单：仅允许办公文档与数据包，拒绝可执行/可渲染类型（html/svg/js/jsp/exe 等） */
+    private static final Set<String> ALLOWED_EXTS = new HashSet<>(Arrays.asList(
+            "xls", "xlsx", "csv", "pdf", "xml", "zip"));
+
+    /** 扩展名对应的 MIME 白名单（兼容浏览器上报的通用二进制类型） */
+    private static final Map<String, Set<String>> ALLOWED_MIMES = new HashMap<>();
+
+    static {
+        String[] generic = {"", "application/octet-stream", "binary/octet-stream"};
+        ALLOWED_MIMES.put("xls", mimes(generic, "application/vnd.ms-excel", "application/x-excel", "application/msexcel"));
+        ALLOWED_MIMES.put("xlsx", mimes(generic, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        ALLOWED_MIMES.put("csv", mimes(generic, "text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"));
+        ALLOWED_MIMES.put("pdf", mimes(generic, "application/pdf", "application/x-pdf"));
+        ALLOWED_MIMES.put("xml", mimes(generic, "text/xml", "application/xml", "text/plain"));
+        ALLOWED_MIMES.put("zip", mimes(generic, "application/zip", "application/x-zip-compressed", "application/x-zip", "multipart/x-zip"));
+    }
+
     @Autowired private FileMetaMapper fileMetaMapper;
     @Autowired private FileStorageService storageService;
     @Autowired private MetaLookupApi metaLookupApi;
+    @Autowired private TransactionTemplate transactionTemplate;
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public FileMetaVO upload(String moduleId, String period, String fileType, String remark,
                              MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
@@ -66,6 +86,7 @@ public class FileManageServiceImpl implements FileManageService {
 
         String originName = file.getOriginalFilename();
         String ext = extOf(originName);
+        validateFileType(file, ext);
 
         String[] sm3Out = new String[1];
         long[] sizeOut = new long[1];
@@ -96,7 +117,14 @@ public class FileManageServiceImpl implements FileManageService {
         }
         meta.setCreateBy(user == null ? "SYSTEM" : user.getUsername());
 
-        fileMetaMapper.insert(meta);
+        try {
+            // 数据库提交成功才保留落盘文件：事务回滚或提交失败时补偿删除，避免产生孤儿文件
+            transactionTemplate.executeWithoutResult(status -> fileMetaMapper.insert(meta));
+        } catch (RuntimeException | Error ex) {
+            storageService.delete(relativePath);
+            log.warn("文件入库失败，已清理落盘文件 path={} err={}", relativePath, ex.getMessage());
+            throw ex;
+        }
         log.info("文件上传成功 module={} name={} size={} sm3={}", module.getModuleCode(), originName, sizeOut[0], sm3Out[0]);
         return toVO(meta, module.getModuleName(), sizeOut[0]);
     }
@@ -167,7 +195,18 @@ public class FileManageServiceImpl implements FileManageService {
         FileMeta meta = requireMeta(id);
         fileMetaMapper.deleteById(id);
         if (removeEntity) {
-            storageService.delete(meta.getFilePath());
+            final String filePath = meta.getFilePath();
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                // 事务提交成功后再删盘：避免回滚时文件已被删除导致记录指向不存在的文件
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        storageService.delete(filePath);
+                    }
+                });
+            } else {
+                storageService.delete(filePath);
+            }
         }
         log.info("文件删除 id={} name={} 实体删除={}", id, meta.getOriginName(), removeEntity);
     }
@@ -283,6 +322,96 @@ public class FileManageServiceImpl implements FileManageService {
         String ext = name.substring(dot + 1).toLowerCase();
         // 扩展名过长视为无扩展名，防止异常文件名撑爆字段
         return ext.length() > 15 ? "" : ext;
+    }
+
+    private static Set<String> mimes(String[] generic, String... extra) {
+        Set<String> set = new HashSet<>(Arrays.asList(generic));
+        set.addAll(Arrays.asList(extra));
+        return Collections.unmodifiableSet(set);
+    }
+
+    /** 扩展名 + MIME + 文件头魔数三重白名单校验 */
+    private void validateFileType(MultipartFile file, String ext) throws IOException {
+        if (ext.isEmpty() || !ALLOWED_EXTS.contains(ext)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "不支持的文件格式，仅支持 xls/xlsx/csv/pdf/xml/zip");
+        }
+        String ct = file.getContentType();
+        String mime = ct == null ? "" : ct.split(";")[0].trim().toLowerCase();
+        if (!ALLOWED_MIMES.get(ext).contains(mime)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "文件类型与扩展名不匹配");
+        }
+        try (InputStream in = file.getInputStream()) {
+            if (!magicMatches(ext, in)) {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "文件内容与扩展名不匹配");
+            }
+        }
+    }
+
+    private boolean magicMatches(String ext, InputStream in) throws IOException {
+        byte[] head = new byte[64 * 1024];
+        int n = 0;
+        int r;
+        while (n < head.length && (r = in.read(head, n, head.length - n)) > 0) {
+            n += r;
+        }
+        if (n == 0) {
+            return false;
+        }
+        switch (ext) {
+            case "xls":
+                return n >= 8 && startsWith(head, n, 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1);
+            case "xlsx":
+                return n >= 4 && startsWith(head, n, 0x50, 0x4B, 0x03, 0x04);
+            case "zip":
+                return n >= 4 && (startsWith(head, n, 0x50, 0x4B, 0x03, 0x04)
+                        || startsWith(head, n, 0x50, 0x4B, 0x05, 0x06)
+                        || startsWith(head, n, 0x50, 0x4B, 0x07, 0x08));
+            case "pdf":
+                return n >= 5 && head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F' && head[4] == '-';
+            case "xml":
+                return looksLikeText(head, n) && startsWithXml(head, n);
+            case "csv":
+                return looksLikeText(head, n);
+            default:
+                return false;
+        }
+    }
+
+    private boolean startsWith(byte[] buf, int len, int... magic) {
+        if (len < magic.length) {
+            return false;
+        }
+        for (int i = 0; i < magic.length; i++) {
+            if ((buf[i] & 0xFF) != magic[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 纯文本判定：不含 NUL 及除 \t \r \n 外的控制字符 */
+    private boolean looksLikeText(byte[] buf, int len) {
+        for (int i = 0; i < len; i++) {
+            int b = buf[i] & 0xFF;
+            if (b == 0) {
+                return false;
+            }
+            if (b < 0x20 && b != '\t' && b != '\n' && b != '\r') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean startsWithXml(byte[] buf, int len) {
+        int i = 0;
+        if (len >= 3 && (buf[0] & 0xFF) == 0xEF && (buf[1] & 0xFF) == 0xBB && (buf[2] & 0xFF) == 0xBF) {
+            i = 3;
+        }
+        while (i < len && (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\r' || buf[i] == '\n')) {
+            i++;
+        }
+        return i < len && buf[i] == '<';
     }
 
     private boolean notBlank(String s) {

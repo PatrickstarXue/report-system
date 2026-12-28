@@ -58,8 +58,13 @@ public class FileStorageService {
         Path dir = rootPath().resolve(relative);
         Files.createDirectories(dir);
 
+        // 落盘扩展名仅保留字母数字并限制长度，避免异常扩展名进入存储目录
+        String safeExt = ext == null ? "" : ext.toLowerCase().replaceAll("[^a-z0-9]", "");
+        if (safeExt.length() > 10) {
+            safeExt = "";
+        }
         String storedName = java.util.UUID.randomUUID().toString().replace("-", "")
-                + (ext == null || ext.isEmpty() ? "" : "." + ext);
+                + (safeExt.isEmpty() ? "" : "." + safeExt);
         Path target = dir.resolve(storedName);
 
         long total = 0;

@@ -1,5 +1,6 @@
 package com.bank.report.ai.controller;
 
+import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.ai.dto.SceneResultVO;
 import com.bank.report.ai.service.ValidationAiService;
 import com.bank.report.common.api.Result;
@@ -11,6 +12,7 @@ import java.util.Map;
 
 /** 校验失败归因（M2） */
 @RestController
+@RequirePermission("ai:use")
 @RequestMapping("/api/ai/validation")
 public class ValidationAiController {
 

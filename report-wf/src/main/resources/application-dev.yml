@@ -2,19 +2,19 @@ spring:
   datasource:
     url: jdbc:dm://127.0.0.1:5236/RSFITOPR?zeroDateTimeBehavior=convertToNull&useUnicode=true&characterEncoding=utf-8
     username: RSFITOPR
-    password: ${DM_PASSWORD:Rsfitopr@123}
+    password: ${DM_PASSWORD}
 
 report:
   security:
-    jwt-secret: ${JWT_SECRET:NmFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6MDEyMzQ1Njc4OTA=}
+    jwt-secret: ${JWT_SECRET}
   crypto:
-    sm4-key: ${SM4_KEY:0123456789abcdef0123456789abcdef}
+    sm4-key: ${SM4_KEY}
   gbase:
     datasource:
       url: ${GBASE_URL:jdbc:gbase://10.0.0.128:5258/vc1.dev_db?characterEncoding=utf8&connectTimeout=10000&socketTimeout=3600000}
       username: ${GBASE_USER:dev}
-      password: ${GBASE_PASSWORD:Dev@123456}
+      password: ${GBASE_PASSWORD}
 
 logging:
   level:
-    com.bank.report: debug
+    com.bank.report: info

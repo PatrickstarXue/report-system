@@ -13,4 +13,4 @@ report:
 
 logging:
   level:
-    com.bank.report: debug
+    com.bank.report: info

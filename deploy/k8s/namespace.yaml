@@ -4,6 +4,10 @@ metadata:
   name: report-platform
   labels:
     app.kubernetes.io/part-of: report-platform
+    # P6(E-5)：命名空间级 Pod Security 基线；应用服务模板已满足 restricted，审计/告警按 restricted 检查
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
 ---
 # 统一的 ConfigMap：所有服务共享的公共配置
 # 注意：数据库密码、JWT 密钥等敏感项必须放 Secret，不放这里
@@ -16,5 +20,5 @@ data:
   NACOS_ADDR: "nacos.report-platform.svc.cluster.local:8848"
   SPRING_PROFILES_ACTIVE: "k8s"
   TZ: "Asia/Shanghai"
-  # 走网关：下游信 X-User-* 请求头，不再解析 JWT
-  REPORT_GATEWAY_TRUST_HEADER: "true"
+  # 下游不信任可伪造的 X-User-* 请求头，改为各自对 JWT 二次验签
+  REPORT_GATEWAY_TRUST_HEADER: "false"

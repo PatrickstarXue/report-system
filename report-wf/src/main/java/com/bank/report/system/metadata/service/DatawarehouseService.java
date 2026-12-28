@@ -7,9 +7,9 @@ import com.baomidou.mybatisplus.extension.service.IService;
 
 public interface DatawarehouseService extends IService<DatawarehouseStrategy> {
 
-    /** 按指定数据源执行策略 SQL，SELECT 最多返回 100 条 */
+    /** 按策略 ID 执行已保存策略（仅允许访问白名单内的 RPT_ 业务表），SELECT 最多返回 100 条 */
     DatawarehouseExecuteVO execute(DatawarehouseExecuteRequest request);
 
-    /** 新增或更新策略 */
-    void saveStrategy(DatawarehouseStrategy strategy);
+    /** 新增或更新策略，返回策略 ID */
+    String saveStrategy(DatawarehouseStrategy strategy);
 }

@@ -1,5 +1,6 @@
 package com.bank.report.ai.controller;
 
+import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.ai.client.ChatResult;
 import com.bank.report.ai.config.AiProperties;
 import com.bank.report.ai.dto.AiStatusVO;
@@ -23,6 +24,7 @@ import java.util.Map;
  * 业务场景（简报/归因/预审/问答/新规拆解）后续各自新增接口，统一走 AiService。
  */
 @RestController
+@RequirePermission("ai:use")
 @RequestMapping("/api/ai")
 public class AiController {
 

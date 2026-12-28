@@ -16,7 +16,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,25 +36,54 @@ public class AuthInterceptor implements HandlerInterceptor {
     ));
 
     /**
-     * 历史遗留的粗粒度报送业务 API 权限码。这些码从未在授权界面暴露、
-     * 库中也不存在，导致通过界面授权的角色全部被 403 拦截。
-     * 兼容策略：拥有任意模块级功能权限（func: / menu:function:）即视为通过，
-     * 精确的数据权限由服务层表级权限校验（GENERATE/FILL/QUERY/APPROVE）兜底。
+     * 历史遗留接口权限码 -> 允许的细粒度授权规则。
+     *
+     * 旧逻辑只要有任意 func: 权限即放行全部遗留接口（审批、删除、差错处理等），
+     * 等于 @RequirePermission 形同虚设。现在按能力精确映射：
+     *   - "func:*:<CAPABILITY>"：要求用户实际拥有某个模块的该功能权限 func:<MODULE>:<CAPABILITY>
+     *   - 其它字符串：要求精确拥有该权限码（如 menu:monitor:alert）
+     * 具体数据范围/表级权限仍由服务层校验兜底。
      */
-    private static final Set<String> LEGACY_BIZ_CODES = new HashSet<>(Arrays.asList(
-            "workflow:task:list", "workflow:task:edit", "workflow:task:approve",
-            "workflow:instance:list",
-            "report:batch:list", "report:batch:edit",
-            "module:collect:report",
-            // 文件与报文管理：跨 9 个模块通用，实际可见性由当前模块的
-            // func:<MODULE>:FILE_MANAGE 决定，这里不单独设全局码
-            "file:upload", "file:query", "file:download", "file:delete",
-            // 监控预警/差错处理：菜单可见性由 menu:monitor:* 控制，操作细粒度权限
-            // 尚未在权限表铺开，这里统一按「有任一模块功能权限」放行
-            "monitor:alert:query", "monitor:alert:handle", "monitor:alert:rule",
-            "monitor:alert:scan",
-            "monitor:error:query", "monitor:error:edit", "monitor:error:handle"
-    ));
+    private static final Map<String, Set<String>> LEGACY_CAPABILITY_RULES = new HashMap<>();
+
+    static {
+        // 审批/待办：仅具备待办、已办或重报处理能力的人可查看与操作
+        Set<String> taskCaps = new HashSet<>(Arrays.asList(
+                "func:*:PROCESS_TODO", "func:*:PROCESS_DONE", "func:*:PROCESS_REAPPLY"));
+        LEGACY_CAPABILITY_RULES.put("workflow:task:list", taskCaps);
+        LEGACY_CAPABILITY_RULES.put("workflow:task:edit", taskCaps);
+        LEGACY_CAPABILITY_RULES.put("workflow:instance:list", taskCaps);
+        // 审批动作仅限具备待办处理能力的人
+        LEGACY_CAPABILITY_RULES.put("workflow:task:approve",
+                new HashSet<>(Arrays.asList("func:*:PROCESS_TODO")));
+        // 报表查询类
+        LEGACY_CAPABILITY_RULES.put("report:batch:list", new HashSet<>(Arrays.asList(
+                "func:*:QUERY_REPORT", "func:*:VALIDATE_RESULT", "func:*:RECORD_COUNT_COMPARE")));
+        // 报表写入/生成/校验类
+        LEGACY_CAPABILITY_RULES.put("report:batch:edit", new HashSet<>(Arrays.asList(
+                "func:*:COLLECT_DATA", "func:*:COLLECT_REPORT", "func:*:VALIDATE_RULE",
+                "func:*:VALIDATE_RESULT", "func:*:PROCESS_TODO", "func:*:PROCESS_DONE",
+                "func:*:PROCESS_REAPPLY")));
+        // 数据采集/报表生成/重报
+        LEGACY_CAPABILITY_RULES.put("module:collect:report", new HashSet<>(Arrays.asList(
+                "func:*:COLLECT_DATA", "func:*:COLLECT_REPORT", "func:*:PROCESS_REAPPLY")));
+        // 文件与报文：限定为模块内具备「文件与报文」功能权限
+        Set<String> fileCaps = new HashSet<>(Arrays.asList("func:*:FILE_MANAGE"));
+        LEGACY_CAPABILITY_RULES.put("file:upload", fileCaps);
+        LEGACY_CAPABILITY_RULES.put("file:query", fileCaps);
+        LEGACY_CAPABILITY_RULES.put("file:download", fileCaps);
+        LEGACY_CAPABILITY_RULES.put("file:delete", fileCaps);
+        // 监控预警 / 差错处理：按菜单授权
+        Set<String> alertCaps = new HashSet<>(Arrays.asList("menu:monitor:alert"));
+        LEGACY_CAPABILITY_RULES.put("monitor:alert:query", alertCaps);
+        LEGACY_CAPABILITY_RULES.put("monitor:alert:handle", alertCaps);
+        LEGACY_CAPABILITY_RULES.put("monitor:alert:rule", alertCaps);
+        LEGACY_CAPABILITY_RULES.put("monitor:alert:scan", alertCaps);
+        Set<String> errorCaps = new HashSet<>(Arrays.asList("menu:monitor:error"));
+        LEGACY_CAPABILITY_RULES.put("monitor:error:query", errorCaps);
+        LEGACY_CAPABILITY_RULES.put("monitor:error:edit", errorCaps);
+        LEGACY_CAPABILITY_RULES.put("monitor:error:handle", errorCaps);
+    }
 
     @Autowired
     private JwtUtil jwtUtil;
@@ -94,18 +125,13 @@ public class AuthInterceptor implements HandlerInterceptor {
             }
             String[] required = annotation.value();
             boolean allOpen = Arrays.stream(required).allMatch(OPEN_TO_LOGIN_CODES::contains);
-            boolean allLegacyBiz = Arrays.stream(required).allMatch(LEGACY_BIZ_CODES::contains);
             boolean passed;
             if (allOpen) {
                 passed = true;
-            } else if (allLegacyBiz) {
-                // 拥有任一模块级功能权限即放行；无权限用户仍被拦截
-                passed = permissions.stream()
-                        .anyMatch(p -> p != null && (p.startsWith("func:") || p.startsWith("menu:function:")));
             } else {
                 passed = annotation.requireAll()
-                        ? Arrays.stream(required).allMatch(permissions::contains)
-                        : Arrays.stream(required).anyMatch(permissions::contains);
+                        ? Arrays.stream(required).allMatch(code -> isGranted(permissions, code))
+                        : Arrays.stream(required).anyMatch(code -> isGranted(permissions, code));
             }
             if (!passed) {
                 throw new BusinessException(ResultCode.FORBIDDEN);
@@ -118,6 +144,42 @@ public class AuthInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, Exception ex) {
         UserContext.clear();
+    }
+
+
+    private static boolean isGranted(Set<String> permissions, String code) {
+        if (permissions == null || permissions.isEmpty()) {
+            return false;
+        }
+        if (permissions.contains(code)) {
+            return true;
+        }
+        Set<String> rules = LEGACY_CAPABILITY_RULES.get(code);
+        if (rules == null) {
+            return false;
+        }
+        for (String rule : rules) {
+            if (matchesRule(permissions, rule)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesRule(Set<String> permissions, String rule) {
+        if (rule.startsWith("func:*:")) {
+            String suffix = rule.substring("func:*".length());
+            for (String p : permissions) {
+                if (p != null && p.startsWith("func:") && p.endsWith(suffix)) {
+                    int sep = p.indexOf(':', 5);
+                    if (sep > 5 && sep == p.length() - suffix.length()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        return permissions.contains(rule);
     }
 
     /** 从请求中提取真实客户端IP */

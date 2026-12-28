@@ -59,6 +59,13 @@
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-bootstrap</artifactId>
+            <!-- P6: 不用的 bootstrap 配置解密组件会传递引入已停更的 bcprov-jdk15on，显式排除避免与 jdk18on 双份 BC 冲突 -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.security</groupId>
+                    <artifactId>spring-security-rsa</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.dameng</groupId>

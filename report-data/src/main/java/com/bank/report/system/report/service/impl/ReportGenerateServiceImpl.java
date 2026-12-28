@@ -21,6 +21,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -29,10 +32,12 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 @Service
@@ -46,6 +51,12 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
     private static final String FAILED = "FAILED";
     private static final int TIMEOUT_MINUTES = 10;
     private static final Pattern SAFE_IDENT = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,62}$");
+    private static final String LOCK_PREFIX = "report:gen:lock:";
+    private static final String LOCK_BUSY = "__LOCK_BUSY__";
+    private static final long LOCK_MINUTES = 30;
+    private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
+            "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+            Long.class);
 
     @Autowired private MetaLookupApi metaLookupApi;
     @Autowired private SysReportGenerationMapper generationMapper;
@@ -56,6 +67,8 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
     @Autowired
     @Qualifier("gbaseJdbcTemplate")
     private JdbcTemplate gbaseJdbcTemplate;
+    @Autowired(required = false)
+    private StringRedisTemplate redisTemplate;
 
     @Override
     public List<ReportGenerateItem> list(String moduleId, String period) {
@@ -177,6 +190,12 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
         List<ReportGenerateRunResult> results = new ArrayList<>();
 
         for (MetaLookupApi.ModelBrief model : models) {
+            String lockToken = acquireLock(model.getId(), period);
+            if (LOCK_BUSY.equals(lockToken)) {
+                throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                        "「" + model.getModelName() + "」正在执行中，请勿重复提交");
+            }
+            try {
             LocalDateTime start = LocalDateTime.now();
             SysReportGeneration gen = startGeneration(moduleId, model, period, dataDate, operatorId, operatorName, start);
             ReportGenerateRunResult result = new ReportGenerateRunResult();
@@ -222,6 +241,9 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
                 } catch (Exception me) { log.warn("生成失败消息推送异常: {}", me.getMessage()); }
             }
             results.add(result);
+            } finally {
+                releaseLock(model.getId(), period, lockToken);
+            }
         }
         return results;
     }
@@ -251,6 +273,7 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
     private SysReportGeneration startGeneration(String moduleId, MetaLookupApi.ModelBrief model, String period, String dataDate,
                                                  String operatorId, String operatorName, LocalDateTime start) {
         SysReportGeneration gen = latest(moduleId, model.getId(), period);
+        LocalDateTime timeoutBefore = LocalDateTime.now().minusMinutes(TIMEOUT_MINUTES);
         if (gen == null) {
             gen = new SysReportGeneration();
             gen.setModuleId(moduleId);
@@ -262,31 +285,85 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
             gen.setStatus(RUNNING);
             gen.setRowCount(0);
             gen.setStartTime(start);
-            generationMapper.insert(gen);
+            try {
+                generationMapper.insert(gen);
+            } catch (DuplicateKeyException e) {
+                // 唯一索引 UK_REPORT_GEN_KEY 兜底：并发插入时只有一个请求能创建执行记录
+                throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                        "「" + model.getModelName() + "」正在执行中，请勿重复提交");
+            }
         } else {
-            updateState(gen.getId(), RUNNING, null, 0, start, null, null);
+            LocalDateTime now = LocalDateTime.now();
+            // 原子条件更新抢占执行权：仅当未在运行，或上次运行已超时（允许接管）时才能成功
+            LambdaUpdateWrapper<SysReportGeneration> uw = new LambdaUpdateWrapper<>();
+            uw.eq(SysReportGeneration::getId, gen.getId())
+                    .and(w -> w.ne(SysReportGeneration::getStatus, RUNNING)
+                            .or().isNull(SysReportGeneration::getStartTime)
+                            .or().lt(SysReportGeneration::getStartTime, timeoutBefore))
+                    .set(SysReportGeneration::getStatus, RUNNING)
+                    .set(SysReportGeneration::getMessage, null)
+                    .set(SysReportGeneration::getRowCount, 0)
+                    .set(SysReportGeneration::getStartTime, start)
+                    .set(SysReportGeneration::getEndTime, null)
+                    .set(SysReportGeneration::getCostMs, null)
+                    .set(SysReportGeneration::getUpdateTime, now);
+            int updated = generationMapper.update(null, uw);
+            if (updated == 0) {
+                throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                        "「" + model.getModelName() + "」正在执行中，请勿重复提交");
+            }
             gen.setStatus(RUNNING);
+            gen.setMessage(null);
+            gen.setRowCount(0);
+            gen.setStartTime(start);
+            gen.setEndTime(null);
         }
         return gen;
     }
 
+    /** 仅当任务仍处于 RUNNING 时回写终态，避免被超时归一化/新任务接管后旧任务覆盖状态 */
     private void finishGeneration(String id, String status, String message, Integer rowCount, LocalDateTime start) {
         LocalDateTime end = LocalDateTime.now();
-        updateState(id, status, message, rowCount, null, end, Duration.between(start, end).toMillis());
-    }
-
-    private void updateState(String id, String status, String message, Integer rowCount,
-                             LocalDateTime start, LocalDateTime end, Long costMs) {
         LambdaUpdateWrapper<SysReportGeneration> uw = new LambdaUpdateWrapper<>();
         uw.eq(SysReportGeneration::getId, id)
+                .eq(SysReportGeneration::getStatus, RUNNING)
                 .set(SysReportGeneration::getStatus, status)
                 .set(SysReportGeneration::getMessage, message)
                 .set(SysReportGeneration::getRowCount, rowCount)
-                .set(SysReportGeneration::getUpdateTime, LocalDateTime.now());
-        if (start != null) uw.set(SysReportGeneration::getStartTime, start);
-        if (end != null) uw.set(SysReportGeneration::getEndTime, end);
-        if (costMs != null) uw.set(SysReportGeneration::getCostMs, costMs);
-        generationMapper.update(null, uw);
+                .set(SysReportGeneration::getUpdateTime, end)
+                .set(SysReportGeneration::getEndTime, end)
+                .set(SysReportGeneration::getCostMs, Duration.between(start, end).toMillis());
+        int updated = generationMapper.update(null, uw);
+        if (updated == 0) {
+            log.warn("生成状态回写跳过：任务已不在执行中 id={} status={}", id, status);
+        }
+    }
+
+    /** 已知模型+期次的分布式锁：Redis 不可用时返回 null 降级为数据库条件更新抢占 */
+    private String acquireLock(String modelId, String period) {
+        if (redisTemplate == null) {
+            return null;
+        }
+        String key = LOCK_PREFIX + modelId + ":" + period;
+        String token = UUID.randomUUID().toString();
+        try {
+            Boolean ok = redisTemplate.opsForValue().setIfAbsent(key, token, Duration.ofMinutes(LOCK_MINUTES));
+            return Boolean.TRUE.equals(ok) ? token : LOCK_BUSY;
+        } catch (Exception e) {
+            log.warn("报表生成分布式锁不可用，降级为数据库抢占 model={} period={} err={}", modelId, period, e.getMessage());
+            return null;
+        }
+    }
+
+    private void releaseLock(String modelId, String period, String token) {
+        if (redisTemplate == null || token == null || LOCK_BUSY.equals(token)) {
+            return;
+        }
+        try {
+            redisTemplate.execute(UNLOCK_SCRIPT, Collections.singletonList(LOCK_PREFIX + modelId + ":" + period), token);
+        } catch (Exception e) {
+            log.warn("释放报表生成分布式锁失败 model={} period={} err={}", modelId, period, e.getMessage());
+        }
     }
 
     private SysReportGeneration latest(String moduleId, String modelId, String period) {
@@ -301,8 +378,19 @@ public class ReportGenerateServiceImpl implements ReportGenerateService {
     private void normalizeTimeout(SysReportGeneration gen) {
         if (isTimeout(gen)) {
             LocalDateTime end = LocalDateTime.now();
-            Long cost = gen.getStartTime() == null ? null : Duration.between(gen.getStartTime(), end).toMillis();
-            updateState(gen.getId(), FAILED, "执行超时（超过 10 分钟，已自动置为失败）", null, null, end, cost);
+            LocalDateTime timeoutBefore = end.minusMinutes(TIMEOUT_MINUTES);
+            LambdaUpdateWrapper<SysReportGeneration> uw = new LambdaUpdateWrapper<>();
+            uw.eq(SysReportGeneration::getId, gen.getId())
+                    .eq(SysReportGeneration::getStatus, RUNNING)
+                    .lt(SysReportGeneration::getStartTime, timeoutBefore)
+                    .set(SysReportGeneration::getStatus, FAILED)
+                    .set(SysReportGeneration::getMessage, "执行超时（超过 10 分钟，已自动置为失败）")
+                    .set(SysReportGeneration::getUpdateTime, end)
+                    .set(SysReportGeneration::getEndTime, end);
+            if (gen.getStartTime() != null) {
+                uw.set(SysReportGeneration::getCostMs, Duration.between(gen.getStartTime(), end).toMillis());
+            }
+            generationMapper.update(null, uw);
             gen.setStatus(FAILED);
             gen.setMessage("执行超时（超过 10 分钟，已自动置为失败）");
             gen.setEndTime(end);

@@ -49,19 +49,47 @@ public final class ExpressionEvaluator {
         }
     }
 
+    /** 表达式长度上限，防止超长表达式消耗解析/求值资源 */
+    private static final int MAX_EXPRESSION_LENGTH = 4000;
+    /** token 数量上限 */
+    private static final int MAX_TOKEN_COUNT = 2000;
+    /** 递归下降嵌套深度上限（括号 / NOT / 一元运算符） */
+    private static final int MAX_NESTING_DEPTH = 64;
+    /** 正则表达式长度上限 */
+    private static final int MAX_REGEX_LENGTH = 500;
+    /** 单次正则匹配超时时间，兜底 ReDoS 回溯 */
+    private static final long REGEX_TIMEOUT_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
+
     /** tokenize 是纯函数：同一表达式可在不同数据行复用同一份不可变 token 列表 */
     private static final Cache<String, List<Token>> TOKEN_CACHE = Caffeine.newBuilder()
             .maximumSize(2000)
             .expireAfterAccess(30, TimeUnit.MINUTES)
             .build();
 
+    /** 编译后的正则缓存，避免每行重复编译 */
+    private static final Cache<String, Pattern> REGEX_CACHE = Caffeine.newBuilder()
+            .maximumSize(500)
+            .expireAfterAccess(30, TimeUnit.MINUTES)
+            .build();
+
     private final List<Token> tokens;
     private final Map<String, Object> vars;
     private int pos;
+    private int depth;
 
     private ExpressionEvaluator(List<Token> tokens, Map<String, Object> vars) {
         this.tokens = tokens;
         this.vars = vars;
+    }
+
+    private void enter() {
+        if (++depth > MAX_NESTING_DEPTH) {
+            throw new ExpressionException("表达式嵌套层级超过上限 " + MAX_NESTING_DEPTH);
+        }
+    }
+
+    private void exit() {
+        depth--;
     }
 
     /**
@@ -74,13 +102,20 @@ public final class ExpressionEvaluator {
         if (expression == null || expression.trim().isEmpty()) {
             throw new ExpressionException("规则表达式为空");
         }
-        ExpressionEvaluator evaluator = new ExpressionEvaluator(
-                TOKEN_CACHE.get(expression, ExpressionEvaluator::tokenize), variables);
-        Object value = evaluator.or();
-        if (evaluator.peek().type != Type.END) {
-            throw new ExpressionException("表达式存在无法解析的内容：" + evaluator.peek().text);
+        if (expression.length() > MAX_EXPRESSION_LENGTH) {
+            throw new ExpressionException("规则表达式过长（上限 " + MAX_EXPRESSION_LENGTH + " 字符）");
         }
-        return truthy(value);
+        try {
+            ExpressionEvaluator evaluator = new ExpressionEvaluator(
+                    TOKEN_CACHE.get(expression, ExpressionEvaluator::tokenize), variables);
+            Object value = evaluator.or();
+            if (evaluator.peek().type != Type.END) {
+                throw new ExpressionException("表达式存在无法解析的内容：" + evaluator.peek().text);
+            }
+            return truthy(value);
+        } catch (StackOverflowError e) {
+            throw new ExpressionException("表达式过于复杂，请简化后重试");
+        }
     }
 
     // ---------------- 词法分析 ----------------
@@ -161,6 +196,9 @@ public final class ExpressionEvaluator {
             }
             throw new ExpressionException("表达式包含非法字符：" + c);
         }
+        if (list.size() > MAX_TOKEN_COUNT) {
+            throw new ExpressionException("表达式过于复杂（token 数超过上限 " + MAX_TOKEN_COUNT + "）");
+        }
         list.add(new Token(Type.END, ""));
         return Collections.unmodifiableList(list);
     }
@@ -192,13 +230,18 @@ public final class ExpressionEvaluator {
     }
 
     private Object or() {
-        Object left = and();
-        while (matchOp("OR")) {
-            pos++;
-            Object right = and();
-            left = truthy(left) || truthy(right);
+        enter();
+        try {
+            Object left = and();
+            while (matchOp("OR")) {
+                pos++;
+                Object right = and();
+                left = truthy(left) || truthy(right);
+            }
+            return left;
+        } finally {
+            exit();
         }
-        return left;
     }
 
     private Object and() {
@@ -212,11 +255,16 @@ public final class ExpressionEvaluator {
     }
 
     private Object not() {
-        if (matchOp("NOT", "!")) {
-            pos++;
-            return !truthy(not());
+        enter();
+        try {
+            if (matchOp("NOT", "!")) {
+                pos++;
+                return !truthy(not());
+            }
+            return compare();
+        } finally {
+            exit();
         }
-        return compare();
     }
 
     private Object compare() {
@@ -253,16 +301,21 @@ public final class ExpressionEvaluator {
     }
 
     private Object unary() {
-        if (matchOp("-")) {
-            pos++;
-            BigDecimal v = number(unary());
-            return v == null ? null : v.negate();
+        enter();
+        try {
+            if (matchOp("-")) {
+                pos++;
+                BigDecimal v = number(unary());
+                return v == null ? null : v.negate();
+            }
+            if (matchOp("+")) {
+                pos++;
+                return unary();
+            }
+            return primary();
+        } finally {
+            exit();
         }
-        if (matchOp("+")) {
-            pos++;
-            return unary();
-        }
-        return primary();
     }
 
     private Object primary() {
@@ -386,11 +439,7 @@ public final class ExpressionEvaluator {
                 if (args.get(0) == null || args.get(1) == null) {
                     return Boolean.FALSE;
                 }
-                try {
-                    return Pattern.compile(str(args.get(1))).matcher(str(args.get(0))).matches();
-                } catch (Exception e) {
-                    throw new ExpressionException("正则表达式无效：" + args.get(1));
-                }
+                return regexMatches(str(args.get(0)), str(args.get(1)));
             }
             case "NUM": {
                 requireArgs(name, args, 1);
@@ -404,6 +453,68 @@ public final class ExpressionEvaluator {
                 throw new ExpressionException("聚合函数仅支持在 TABLE / PERIOD 级规则中使用");
             default:
                 throw new ExpressionException("不支持的函数：" + name);
+        }
+    }
+
+    /** 正则匹配：限制表达式长度、复用编译结果，并通过带超时检查的 CharSequence 兜底 ReDoS */
+    private static boolean regexMatches(String input, String regex) {
+        if (regex.length() > MAX_REGEX_LENGTH) {
+            throw new ExpressionException("正则表达式长度超过上限 " + MAX_REGEX_LENGTH);
+        }
+        Pattern pattern;
+        try {
+            pattern = REGEX_CACHE.get(regex, Pattern::compile);
+        } catch (Exception e) {
+            throw new ExpressionException("正则表达式无效：" + regex);
+        }
+        long deadline = System.nanoTime() + REGEX_TIMEOUT_NANOS;
+        try {
+            return pattern.matcher(new BoundedCharSequence(input, deadline)).matches();
+        } catch (RegexTimeoutException e) {
+            throw new ExpressionException("正则表达式执行超时，请简化匹配规则");
+        }
+    }
+
+    /** 匹配超时信号，阻止正则回溯继续消耗 CPU */
+    private static final class RegexTimeoutException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        RegexTimeoutException() {
+            super("regex timeout", null, false, false);
+        }
+    }
+
+    /** 带超时与中断检查的字符序列：正则回溯过程中定期调用 charAt 时触发超时 */
+    private static final class BoundedCharSequence implements CharSequence {
+        private final String source;
+        private final long deadline;
+
+        BoundedCharSequence(String source, long deadline) {
+            this.source = source;
+            this.deadline = deadline;
+        }
+
+        @Override
+        public int length() {
+            return source.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            if (Thread.currentThread().isInterrupted() || System.nanoTime() > deadline) {
+                throw new RegexTimeoutException();
+            }
+            return source.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return new BoundedCharSequence(source.substring(start, end), deadline);
+        }
+
+        @Override
+        public String toString() {
+            return source;
         }
     }
 

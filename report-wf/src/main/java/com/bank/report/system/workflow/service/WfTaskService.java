@@ -29,8 +29,8 @@ public interface WfTaskService extends IService<WfTask> {
     int deleteTodo(String taskId);
 
     /**
-     * 删除已办事项：删除该事项所属流程实例的全部任务与实例，
-     * 删除后同一报表同一期次可重新生成报送事项。
+     * 删除已办事项：流程实例已结束时清理该实例的全部任务、意见、历史与实例，
+     * 删除后同一报表同一期次可重新生成报送事项；流程仍在运行时拒绝删除。
      */
     int deleteDone(String taskId);
 

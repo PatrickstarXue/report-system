@@ -42,8 +42,8 @@ public interface SysUserService extends IService<SysUser> {
     /** 查询当前处于锁定状态的用户ID（自动应用数据权限） */
     List<String> lockedUserIds();
 
-    /** 初始化用户密码为系统默认初始密码，并清除锁定状态 */
-    void initPassword(String userId);
+    /** 初始化用户密码为随机一次性强口令（下次登录需修改），并清除锁定状态，返回明文 */
+    String initPassword(String userId);
 
     /** 解除用户账号锁定状态 */
     void unlock(String userId);

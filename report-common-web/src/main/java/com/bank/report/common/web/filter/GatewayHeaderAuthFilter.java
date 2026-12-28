@@ -39,8 +39,9 @@ import java.util.Set;
  *   3) 中文姓名 URLEncode 后也计入长度，所以阈值留了余量。
  * 生产环境建议：权限判定改为网关下发角色、下游按角色查缓存，彻底不传权限全集。
  *
- * 安全前提：下游服务端口不对公网暴露，只能被网关访问。
- * 若某服务需要直连（如本地调试），可用 report.gateway.trust-header=false 关闭。
+ * 安全前提：下游服务端口不对公网暴露，只能被网关访问；
+ * 且应保持 report.gateway.trust-header=false，由各服务对 JWT 二次验签，
+ * 避免直连端口伪造 X-User-* 请求头提权。仅受信内网联调才可显式开启 true。
  */
 @Slf4j
 public class GatewayHeaderAuthFilter extends OncePerRequestFilter {

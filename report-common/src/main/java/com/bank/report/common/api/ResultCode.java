@@ -11,6 +11,7 @@ public enum ResultCode {
     FORBIDDEN(403, "无权限访问"),
     NOT_FOUND(404, "资源不存在"),
     METHOD_NOT_ALLOWED(405, "请求方式不支持"),
+    TOO_MANY_REQUESTS(429, "请求过于频繁，请稍后再试"),
 
     BUSINESS_ERROR(1000, "业务处理失败"),
     LOGIN_FAILED(1001, "用户名或密码错误"),
@@ -24,6 +25,7 @@ public enum ResultCode {
     ORG_HAS_CHILD(1009, "机构下存在子机构，无法删除"),
     ORG_HAS_USER(1010, "机构下存在用户，无法删除"),
     ROLE_HAS_USER(1011, "角色已分配用户，无法删除"),
+    CAPTCHA_INVALID(1012, "验证码错误或已过期"),
 
     SYSTEM_ERROR(5000, "系统内部错误"),
     DB_ERROR(5001, "数据库访问异常");

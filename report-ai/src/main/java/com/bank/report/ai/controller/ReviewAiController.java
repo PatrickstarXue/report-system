@@ -1,5 +1,6 @@
 package com.bank.report.ai.controller;
 
+import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.ai.dto.SceneResultVO;
 import com.bank.report.ai.service.ReviewAiService;
 import com.bank.report.common.api.Result;
@@ -11,6 +12,7 @@ import java.util.Map;
 
 /** 审批预审（M3） */
 @RestController
+@RequirePermission("ai:use")
 @RequestMapping("/api/ai/review")
 public class ReviewAiController {
 

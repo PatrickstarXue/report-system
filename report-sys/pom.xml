@@ -70,7 +70,7 @@
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
-            <version>4.1.2</version>
+            <version>${poi.version}</version>
         </dependency>
 
         <!-- 微服务注册与配置中心（P1 阶段 Nacos 未就绪，dev profile 下关闭） -->
@@ -85,6 +85,13 @@
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-bootstrap</artifactId>
+            <!-- P6: 不用的 bootstrap 配置解密组件会传递引入已停更的 bcprov-jdk15on，显式排除避免与 jdk18on 双份 BC 冲突 -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.security</groupId>
+                    <artifactId>spring-security-rsa</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

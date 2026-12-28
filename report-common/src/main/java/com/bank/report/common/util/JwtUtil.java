@@ -7,9 +7,9 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 
+import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
@@ -25,7 +25,7 @@ import java.util.Set;
  */
 public class JwtUtil {
 
-    private final byte[] key;
+    private final SecretKey key;
     private final long expireMillis;
 
     public JwtUtil(String secret, long expireMinutes) {
@@ -38,7 +38,7 @@ public class JwtUtil {
         if (decoded.length < 32) {
             throw new IllegalArgumentException("JWT 密钥长度不足 32 字节");
         }
-        this.key = decoded;
+        this.key = Keys.hmacShaKeyFor(decoded);
         this.expireMillis = expireMinutes * 60L * 1000L;
     }
 
@@ -56,11 +56,11 @@ public class JwtUtil {
 
         long now = System.currentTimeMillis();
         return Jwts.builder()
-                .setClaims(claims)
-                .setSubject(user.getUserId())
-                .setIssuedAt(new Date(now))
-                .setExpiration(new Date(now + expireMillis))
-                .signWith(Keys.hmacShaKeyFor(key), SignatureAlgorithm.HS256)
+                .claims(claims)
+                .subject(user.getUserId())
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + expireMillis))
+                .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }
 
@@ -69,11 +69,11 @@ public class JwtUtil {
      */
     public LoginUser parse(String token) {
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(Keys.hmacShaKeyFor(key))
+            Claims claims = Jwts.parser()
+                    .verifyWith(key)
                     .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+                    .parseSignedClaims(token)
+                    .getPayload();
 
             LoginUser user = new LoginUser();
             user.setUserId(getString(claims, "userId"));

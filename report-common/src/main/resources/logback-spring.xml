@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  P6(E-6)：统一日志输出配置（放在 report-common 供所有服务复用）。
+  - 日志消息经 MaskingMessageConverter 脱敏（身份证/手机号/Bearer/口令密钥字段）
+  - 默认 INFO 级别，生产不再输出 DEBUG 细节
+-->
+<configuration>
+    <conversionRule conversionWord="maskedMsg"
+                    converterClass="com.bank.report.common.log.MaskingMessageConverter"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %maskedMsg%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

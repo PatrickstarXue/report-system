@@ -21,9 +21,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,8 +36,21 @@ public class MetaProcServiceImpl extends ServiceImpl<MetaProcMapper, MetaProc> i
 
     private static final Logger log = LoggerFactory.getLogger(MetaProcServiceImpl.class);
     private static final Pattern SAFE_IDENT = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,62}$");
+    /** 过程定义必须以 CREATE PROCEDURE <过程名>( 开头 */
     private static final Pattern PROC_DECL = Pattern.compile(
-            "(?is)^\\s*CREATE\\s+PROCEDURE\\s+([A-Za-z][A-Za-z0-9_]*)\\b");
+            "(?is)^\\s*CREATE\\s+PROCEDURE\\s+([A-Za-z][A-Za-z0-9_]*)\\s*\\(");
+    /** 过程定义必须以 END 或 END; 结束，拒绝 END 之后追加语句 */
+    private static final Pattern PROC_END = Pattern.compile("(?is).*\\bEND\\s*;?\\s*$");
+    /** 过程体禁止出现的语句关键字（DDL/DCL/过程调用/文件导出等） */
+    private static final Set<String> FORBIDDEN_KEYWORDS = new HashSet<>(Arrays.asList(
+            "DROP", "TRUNCATE", "ALTER", "GRANT", "REVOKE", "RENAME", "CREATE", "CALL", "EXEC",
+            "EXECUTE", "PREPARE", "DEALLOCATE", "LOAD", "OUTFILE", "DUMPFILE", "SHUTDOWN",
+            "LOCK", "UNLOCK", "HANDLER", "INSTALL", "UNINSTALL", "FLUSH", "KILL", "USE"));
+    /** 禁止访问的系统表/系统对象前缀 */
+    private static final List<String> FORBIDDEN_PREFIXES = Arrays.asList(
+            "SYS_", "DBA_", "V$", "GV$", "DBMS_", "UTL_");
+    private static final Set<String> FORBIDDEN_IDENTIFIERS = new HashSet<>(Arrays.asList(
+            "INFORMATION_SCHEMA", "PERFORMANCE_SCHEMA", "MYSQL", "SYSDBA", "SYS", "SYSTEM"));
 
     @Autowired
     @Qualifier("gbaseJdbcTemplate")
@@ -133,11 +150,8 @@ public class MetaProcServiceImpl extends ServiceImpl<MetaProcMapper, MetaProc> i
         if (!StringUtils.hasText(proc.getProcSql())) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "请录入完整的存储过程 SQL");
         }
-        String declared = declaredName(proc.getProcSql());
-        if (declared != null && !declared.equalsIgnoreCase(proc.getProcName())) {
-            throw new BusinessException(ResultCode.PARAM_ERROR,
-                    "SQL 中的存储过程名 " + declared + " 与填写的过程名 " + proc.getProcName() + " 不一致");
-        }
+        // 过程体静态安全审计：过程名一致、禁止 DDL/DCL/过程调用及系统表访问
+        auditProcSql(proc.getProcName(), proc.getProcSql());
         if (StringUtils.hasText(proc.getModelId()) && modelMapper.selectById(proc.getModelId()) == null) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "关联的报表模型不存在");
         }
@@ -194,6 +208,7 @@ public class MetaProcServiceImpl extends ServiceImpl<MetaProcMapper, MetaProc> i
     }
 
     private void deployProc(String name, String sql) {
+        auditProcSql(name, sql);
         String safe = safeName(name);
         try {
             gbaseJdbcTemplate.execute("DROP PROCEDURE IF EXISTS " + safe);
@@ -205,9 +220,101 @@ public class MetaProcServiceImpl extends ServiceImpl<MetaProcMapper, MetaProc> i
         }
     }
 
-    private String declaredName(String sql) {
-        Matcher m = PROC_DECL.matcher(sql);
-        return m.find() ? m.group(1) : null;
+    /**
+     * 存储过程 SQL 静态安全审计。
+     * 1. 必须以 CREATE PROCEDURE <过程名>( 开头且过程名与登记名称一致；
+     * 2. 必须以 END 结束，不接受 END 之后的附加语句；
+     * 3. 跳过字符串与注释后扫描标识符，拒绝 DROP/TRUNCATE/ALTER/GRANT/CALL 等危险关键字、
+     *    拒绝访问 SYS_/DBA_/V$/DBMS_ 等系统表与系统对象以及可执行注释。
+     */
+    private void auditProcSql(String expectedName, String sql) {
+        if (!StringUtils.hasText(sql)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "请录入完整的存储过程 SQL");
+        }
+        String body = sql.trim();
+        Matcher m = PROC_DECL.matcher(body);
+        if (!m.find()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR,
+                    "存储过程 SQL 必须以 CREATE PROCEDURE 过程名( 开头");
+        }
+        String name = safeName(expectedName);
+        if (!m.group(1).equalsIgnoreCase(name)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR,
+                    "SQL 中的存储过程名 " + m.group(1) + " 与填写的过程名 " + name + " 不一致");
+        }
+        if (!PROC_END.matcher(body).matches()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR,
+                    "存储过程 SQL 必须以 END 结束，且不能包含 END 之外的附加语句");
+        }
+        scanProcBody(body.substring(m.end()));
+    }
+
+    private void scanProcBody(String body) {
+        int n = body.length();
+        int i = 0;
+        while (i < n) {
+            char c = body.charAt(i);
+            if (c == '\'' || c == '"' || c == '`') {
+                char quote = c;
+                i++;
+                boolean closed = false;
+                while (i < n) {
+                    char ch = body.charAt(i);
+                    if (ch == '\\' && quote != '`' && i + 1 < n) { i += 2; continue; }
+                    if (ch == quote) {
+                        if (i + 1 < n && body.charAt(i + 1) == quote) { i += 2; continue; }
+                        i++; closed = true; break;
+                    }
+                    i++;
+                }
+                if (!closed) {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 存在未闭合的引号");
+                }
+                continue;
+            }
+            if (c == '-' && i + 1 < n && body.charAt(i + 1) == '-') {
+                i += 2;
+                while (i < n && body.charAt(i) != '\n') i++;
+                continue;
+            }
+            if (c == '#') {
+                i++;
+                while (i < n && body.charAt(i) != '\n') i++;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && body.charAt(i + 1) == '*') {
+                if (i + 2 < n && body.charAt(i + 2) == '!') {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 不允许包含可执行注释");
+                }
+                int end = body.indexOf("*/", i + 2);
+                if (end < 0) throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 注释未闭合");
+                i = end + 2;
+                continue;
+            }
+            if (c == '@') {
+                throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 不允许使用用户变量");
+            }
+            if (Character.isLetter(c) || c == '_' || c == '$') {
+                int start = i;
+                i++;
+                while (i < n && (Character.isLetterOrDigit(body.charAt(i)) || body.charAt(i) == '_'
+                        || body.charAt(i) == '$')) i++;
+                String word = body.substring(start, i).toUpperCase(Locale.ROOT);
+                if (FORBIDDEN_KEYWORDS.contains(word)) {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 禁止包含关键字: " + word);
+                }
+                if (FORBIDDEN_IDENTIFIERS.contains(word)) {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 禁止访问系统对象: " + word);
+                }
+                for (String prefix : FORBIDDEN_PREFIXES) {
+                    if (word.startsWith(prefix)) {
+                        throw new BusinessException(ResultCode.PARAM_ERROR, "存储过程 SQL 禁止访问系统表/函数: " + word);
+                    }
+                }
+                continue;
+            }
+            i++;
+        }
     }
 
     private String safeName(String name) {

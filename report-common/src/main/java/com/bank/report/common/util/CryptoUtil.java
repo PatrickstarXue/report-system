@@ -3,6 +3,10 @@ package com.bank.report.common.util;
 import cn.hutool.crypto.SmUtil;
 import cn.hutool.crypto.symmetric.SM4;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * 国密工具：SM3 摘要、SM4 对称加解密
  * 敏感字段（客户姓名、证件号、账号）落库前加密，展示时脱敏
@@ -10,13 +14,34 @@ import cn.hutool.crypto.symmetric.SM4;
 public final class CryptoUtil {
 
     private final byte[] sm4Key;
+    /** 轮换过渡期历史密钥：仅用于解密存量密文，新加密始终使用主密钥 */
+    private final List<byte[]> legacyKeys;
 
     public CryptoUtil(String sm4KeyHex) {
+        this(sm4KeyHex, null);
+    }
+
+    public CryptoUtil(String sm4KeyHex, String legacyKeysHex) {
         byte[] key = hexToBytes(sm4KeyHex);
         if (key.length != 16) {
             throw new IllegalArgumentException("SM4 密钥必须为 16 字节（32 位十六进制）");
         }
         this.sm4Key = key;
+        List<byte[]> legacy = new ArrayList<>();
+        if (legacyKeysHex != null && !legacyKeysHex.trim().isEmpty()) {
+            for (String part : legacyKeysHex.split(",")) {
+                String hex = part.trim();
+                if (hex.isEmpty()) {
+                    continue;
+                }
+                byte[] old = hexToBytes(hex);
+                if (old.length != 16) {
+                    throw new IllegalArgumentException("SM4 历史密钥必须为 16 字节（32 位十六进制）");
+                }
+                legacy.add(old);
+            }
+        }
+        this.legacyKeys = Collections.unmodifiableList(legacy);
     }
 
     public String sm3(String value) {
@@ -34,7 +59,21 @@ public final class CryptoUtil {
         if (cipherText == null) {
             return null;
         }
-        return sm4().decryptStr(cipherText);
+        RuntimeException last = null;
+        try {
+            return sm4().decryptStr(cipherText);
+        } catch (RuntimeException e) {
+            last = e;
+        }
+        // 主密钥解密失败时尝试历史密钥（密钥轮换过渡期）
+        for (byte[] oldKey : legacyKeys) {
+            try {
+                return SmUtil.sm4(oldKey).decryptStr(cipherText);
+            } catch (RuntimeException ignored) {
+                // 继续尝试下一个历史密钥
+            }
+        }
+        throw last;
     }
 
     private SM4 sm4() {

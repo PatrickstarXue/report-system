@@ -43,8 +43,6 @@ import java.util.stream.Collectors;
 @Service
 public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements SysUserService {
 
-    private static final String INIT_PASSWORD = "1234qwer";
-
     @Autowired
     private SysOrgService orgService;
 
@@ -227,16 +225,20 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void initPassword(String userId) {
+    public String initPassword(String userId) {
         SysUser user = getById(userId);
         if (user == null) {
             throw new BusinessException(ResultCode.DATA_NOT_FOUND);
         }
-        user.setPassword(PasswordUtil.encode(INIT_PASSWORD));
-        user.setPasswordUpdateTime(LocalDateTime.now());
-        user.setLoginFailCount(0);
-        updateById(user);
-        clearLock(userId);
+        String rawPassword = PasswordUtil.generateRandomPassword(12);
+        baseMapper.update(null, Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getId, userId)
+                .set(SysUser::getPassword, PasswordUtil.encode(rawPassword))
+                // 置空密码更新时间，下次登录强制修改密码
+                .set(SysUser::getPasswordUpdateTime, null)
+                .set(SysUser::getLoginFailCount, 0)
+                .set(SysUser::getLockedUntil, null));
+        return rawPassword;
     }
 
     @Override

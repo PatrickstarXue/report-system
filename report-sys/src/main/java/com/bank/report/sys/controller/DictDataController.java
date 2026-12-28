@@ -42,8 +42,18 @@ public class DictDataController {
     public Result<PageResult<Map<String, Object>>> reportPage(
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "20") Integer pageSize,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String filters,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
+        return Result.ok(reportDictService.page(pageNum, pageSize, keyword, filters, sortField, sortOrder));
+    }
+
+    @GetMapping("/report/column-values")
+    public Result<List<String>> reportColumnValues(
+            @RequestParam String field,
             @RequestParam(required = false) String keyword) {
-        return Result.ok(reportDictService.page(pageNum, pageSize, keyword));
+        return Result.ok(reportDictService.columnValues(field, keyword));
     }
 
     @GetMapping("/report/last-sync")
@@ -80,8 +90,21 @@ public class DictDataController {
             @RequestParam(defaultValue = "20") Integer pageSize,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String tagSysId,
+            @RequestParam(required = false) String codeType,
+            @RequestParam(required = false) String filters,
+            @RequestParam(required = false) String sortField,
+            @RequestParam(required = false) String sortOrder) {
+        return Result.ok(codeMappingService.page(pageNum, pageSize, keyword, tagSysId, codeType,
+                filters, sortField, sortOrder));
+    }
+
+    @GetMapping("/mapping/column-values")
+    public Result<List<String>> mappingColumnValues(
+            @RequestParam String field,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String tagSysId,
             @RequestParam(required = false) String codeType) {
-        return Result.ok(codeMappingService.page(pageNum, pageSize, keyword, tagSysId, codeType));
+        return Result.ok(codeMappingService.columnValues(field, keyword, tagSysId, codeType));
     }
 
     @GetMapping("/mapping/{id}")

@@ -444,6 +444,10 @@ async function batchDownload() {
   if (!selected.value.length) return
   const taskIds = selected.value.map(t => t.id)
   const res = await request.post('/report/data/export', { taskIds }, { responseType: 'blob' })
+  if (!res || !res.data) {
+    ElMessage.error('导出失败：响应为空')
+    return
+  }
   const blob = res.data instanceof Blob ? res.data : new Blob([res.data])
   const cd = res.headers?.['content-disposition'] || ''
   let name = taskIds.length === 1 ? ((selected.value[0].modelName || '报表数据') + '_' + (selected.value[0].period || '') + '.xlsx') : '报表数据.zip'

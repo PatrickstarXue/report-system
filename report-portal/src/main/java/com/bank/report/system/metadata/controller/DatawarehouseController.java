@@ -28,9 +28,8 @@ public class DatawarehouseController {
 
     @PostMapping("/strategy")
     @AuditLog(module = "元数据配置", operation = "保存数据仓库策略", type = "UPDATE")
-    public Result<Void> save(@RequestBody DatawarehouseStrategy strategy) {
-        strategyService.saveStrategy(strategy);
-        return Result.ok();
+    public Result<String> save(@RequestBody DatawarehouseStrategy strategy) {
+        return Result.ok(strategyService.saveStrategy(strategy));
     }
 
     @DeleteMapping("/strategy/{id}")

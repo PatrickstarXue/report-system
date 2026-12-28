@@ -25,17 +25,34 @@ request.interceptors.request.use(config => {
   return config
 }, error => Promise.reject(error))
 
-request.interceptors.response.use(response => {
-  // 文件下载（blob）直接返回原始响应
-  if (response.config && response.config.responseType === 'blob') return response
+function handleUnauthorized() {
+  sessionStorage.removeItem('token')
+  sessionStorage.removeItem('userInfo')
+  router.push('/login')
+}
+
+request.interceptors.response.use(async response => {
+  // 文件下载（blob）：后端异常时返回 JSON 错误体，这里识别后按错误处理，避免把错误 JSON 当文件保存
+  if (response.config && response.config.responseType === 'blob') {
+    const data = response.data
+    if (data instanceof Blob && (data.type || '').toLowerCase().includes('json')) {
+      let payload = null
+      try { payload = JSON.parse(await data.text()) } catch (e) { payload = null }
+      const msg = (payload && (payload.message || payload.msg)) || '文件下载失败'
+      ElMessage.error(msg)
+      if (payload && payload.code === 401) handleUnauthorized()
+      return Promise.reject(payload || new Error(msg))
+    }
+    return response
+  }
   const res = response.data
+  if (res === null || res === undefined || typeof res !== 'object') {
+    ElMessage.error('服务返回数据异常')
+    return Promise.reject(new Error('服务返回数据异常'))
+  }
   if (res.code !== 0) {
     ElMessage.error(res.message || '操作失败')
-    if (res.code === 401) {
-      sessionStorage.removeItem('token')
-      sessionStorage.removeItem('userInfo')
-      router.push('/login')
-    }
+    if (res.code === 401) handleUnauthorized()
     return Promise.reject(res)
   }
   return res

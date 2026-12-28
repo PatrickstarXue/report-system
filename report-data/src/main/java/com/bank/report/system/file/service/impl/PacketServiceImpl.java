@@ -58,6 +58,8 @@ public class PacketServiceImpl implements PacketService {
     private static final String STATUS_LOCKED = "LOCKED";
     private static final Charset GB18030 = Charset.forName("GB18030");
     private static final Pattern SAFE_IDENT = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{0,62}$");
+    /** 同实例内报文入库串行化，跨实例由唯一索引 UK_FILE_PACKET 兜底 */
+    private static final Object PACKET_SAVE_LOCK = new Object();
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String[] ORG_FIELDS = {"ORG_CODE", "OBJCODE", "ISSUER_CODE", "TAX_ORG_CODE", "BANK_CODE"};
 
@@ -320,53 +322,64 @@ public class PacketServiceImpl implements PacketService {
         String remark = (total == 0 ? "零报送（0 条记录）" : "共 " + total + " 条记录")
                 + "；格式：" + format.getLabel();
 
-        FileMeta existing = fileMetaMapper.selectOne(new QueryWrapper<FileMeta>()
-                .eq("MODULE_ID", module.getId())
-                .eq("PERIOD", period)
-                .eq("FILE_TYPE", FILE_TYPE_PACKET)
-                .orderByDesc("UPLOAD_TIME")
-                .last("LIMIT 1"), false);
-        if (existing != null) {
-            if (StringUtils.hasText(existing.getFilePath())
-                    && !existing.getFilePath().equals(relativePath)) {
-                storageService.delete(existing.getFilePath());
+        synchronized (PACKET_SAVE_LOCK) {
+            String oldPath = null;
+            try {
+                FileMeta existing = fileMetaMapper.selectOne(new QueryWrapper<FileMeta>()
+                        .eq("MODULE_ID", module.getId())
+                        .eq("PERIOD", period)
+                        .eq("FILE_TYPE", FILE_TYPE_PACKET)
+                        .orderByDesc("UPLOAD_TIME")
+                        .last("LIMIT 1"), false);
+                if (existing != null) {
+                    oldPath = existing.getFilePath();
+                    existing.setModuleCode(module.getModuleCode());
+                    existing.setFileName(storedName);
+                    existing.setOriginName(originName);
+                    existing.setFileFormat(format.getExt());
+                    existing.setFilePath(relativePath);
+                    existing.setFileSize(sizeOut[0]);
+                    existing.setSm3(sm3Out[0]);
+                    existing.setStatus(STATUS_GENERATED);
+                    existing.setRemark(remark);
+                    existing.setUploadBy(operatorId);
+                    existing.setUploadName(operatorName);
+                    existing.setUploadTime(now);
+                    existing.setDownloadCnt(0);
+                    existing.setUpdateBy(user == null ? "SYSTEM" : user.getUsername());
+                    existing.setUpdateTime(now);
+                    fileMetaMapper.updateById(existing);
+                } else {
+                    FileMeta meta = new FileMeta();
+                    meta.setModuleId(module.getId());
+                    meta.setModuleCode(module.getModuleCode());
+                    meta.setPeriod(period);
+                    meta.setFileType(FILE_TYPE_PACKET);
+                    meta.setFileName(storedName);
+                    meta.setOriginName(originName);
+                    meta.setFileFormat(format.getExt());
+                    meta.setFilePath(relativePath);
+                    meta.setFileSize(sizeOut[0]);
+                    meta.setSm3(sm3Out[0]);
+                    meta.setStatus(STATUS_GENERATED);
+                    meta.setRemark(remark);
+                    meta.setUploadBy(operatorId);
+                    meta.setUploadName(operatorName);
+                    meta.setUploadTime(now);
+                    meta.setDownloadCnt(0);
+                    meta.setCreateBy(user == null ? "SYSTEM" : user.getUsername());
+                    fileMetaMapper.insert(meta);
+                }
+            } catch (RuntimeException | Error e) {
+                // DB 写入/提交失败：清理刚落盘的新文件，避免孤儿文件
+                storageService.delete(relativePath);
+                log.warn("报文入库失败，已清理新文件 path={} err={}", relativePath, e.getMessage());
+                throw e;
             }
-            existing.setModuleCode(module.getModuleCode());
-            existing.setFileName(storedName);
-            existing.setOriginName(originName);
-            existing.setFileFormat(format.getExt());
-            existing.setFilePath(relativePath);
-            existing.setFileSize(sizeOut[0]);
-            existing.setSm3(sm3Out[0]);
-            existing.setStatus(STATUS_GENERATED);
-            existing.setRemark(remark);
-            existing.setUploadBy(operatorId);
-            existing.setUploadName(operatorName);
-            existing.setUploadTime(now);
-            existing.setDownloadCnt(0);
-            existing.setUpdateBy(user == null ? "SYSTEM" : user.getUsername());
-            existing.setUpdateTime(now);
-            fileMetaMapper.updateById(existing);
-        } else {
-            FileMeta meta = new FileMeta();
-            meta.setModuleId(module.getId());
-            meta.setModuleCode(module.getModuleCode());
-            meta.setPeriod(period);
-            meta.setFileType(FILE_TYPE_PACKET);
-            meta.setFileName(storedName);
-            meta.setOriginName(originName);
-            meta.setFileFormat(format.getExt());
-            meta.setFilePath(relativePath);
-            meta.setFileSize(sizeOut[0]);
-            meta.setSm3(sm3Out[0]);
-            meta.setStatus(STATUS_GENERATED);
-            meta.setRemark(remark);
-            meta.setUploadBy(operatorId);
-            meta.setUploadName(operatorName);
-            meta.setUploadTime(now);
-            meta.setDownloadCnt(0);
-            meta.setCreateBy(user == null ? "SYSTEM" : user.getUsername());
-            fileMetaMapper.insert(meta);
+            // 仅在 DB 更新/写入成功后才删除旧文件，避免 DB 失败时旧文件丢失
+            if (StringUtils.hasText(oldPath) && !oldPath.equals(relativePath)) {
+                storageService.delete(oldPath);
+            }
         }
         log.info("报文生成成功 module={} period={} file={} rows={} size={}",
                 module.getModuleCode(), period, originName, total, sizeOut[0]);

@@ -14,5 +14,5 @@ report:
 
 logging:
   level:
-    com.bank.report: debug
-    org.springframework.cloud.gateway: debug
+    com.bank.report: info
+    org.springframework.cloud.gateway: info

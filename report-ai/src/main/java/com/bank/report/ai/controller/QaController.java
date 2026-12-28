@@ -1,5 +1,6 @@
 package com.bank.report.ai.controller;
 
+import com.bank.report.common.annotation.RequirePermission;
 import com.bank.report.ai.dto.SceneResultVO;
 import com.bank.report.ai.service.QaService;
 import com.bank.report.common.api.Result;
@@ -11,6 +12,7 @@ import java.util.Map;
 
 /** 知识问答（M4） */
 @RestController
+@RequirePermission("ai:use")
 @RequestMapping("/api/ai/qa")
 public class QaController {
 

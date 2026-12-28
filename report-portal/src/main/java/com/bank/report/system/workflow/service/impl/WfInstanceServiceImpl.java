@@ -13,11 +13,14 @@ import com.bank.report.system.workflow.service.WfDefinitionService;
 import com.bank.report.system.workflow.service.WfInstanceService;
 import com.bank.report.common.api.auth.ModelPermissionChecker;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -35,19 +38,33 @@ public class WfInstanceServiceImpl extends ServiceImpl<WfInstanceMapper, WfInsta
     @Autowired private WfDelegateMapper delegateMapper;
     @Autowired private SysLookupApi sysLookupApi;
     @Autowired private ModelPermissionChecker modelPermissionService;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public String start(String defCode, String bizId, String bizType, String title,
                         String operatorId, String operatorName) {
         return startWithVersion(defCode, null, bizId, bizType, title, operatorId, operatorName);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public String startWithVersion(String defCode, String versionId, String bizId, String bizType, String title,
                                    String operatorId, String operatorName) {
+        if (!StringUtils.hasText(bizId)) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "业务标识不能为空");
+        }
         WfDefinition def = definitionService.getByCode(defCode);
         if (def == null || !"ENABLED".equals(def.getStatus())) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "流程定义不存在或已停用：" + defCode);
+        }
+        // 以流程定义行锁串行化同一流程的并发发起，避免产生重复在途实例
+        jdbcTemplate.queryForList("SELECT ID FROM SYS_WF_DEFINITION WHERE ID = ? FOR UPDATE", def.getId());
+        String instanceBizType = StringUtils.hasText(bizType) ? bizType : "REPORT_BATCH";
+        Long running = count(new QueryWrapper<WfInstance>()
+                .eq("BIZ_ID", bizId).eq("BIZ_TYPE", instanceBizType).eq("STATUS", "RUNNING"));
+        if (running != null && running > 0) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "该事项已存在运行中的流程实例，请勿重复发起");
         }
         String useVersion = StringUtils.hasText(versionId) ? versionId : def.getCurrentVersion();
         List<WfNode> nodes = nodeMapper.selectList(new QueryWrapper<WfNode>()
@@ -58,7 +75,7 @@ public class WfInstanceServiceImpl extends ServiceImpl<WfInstanceMapper, WfInsta
         inst.setDefId(def.getId());
         inst.setVersionId(useVersion);
         inst.setBizId(bizId);
-        inst.setBizType(StringUtils.hasText(bizType) ? bizType : "REPORT_BATCH");
+        inst.setBizType(instanceBizType);
         inst.setTitle(StringUtils.hasText(title) ? title : def.getDefName());
         inst.setInitiatorId(operatorId);
         inst.setInitiatorName(operatorName);
@@ -74,6 +91,12 @@ public class WfInstanceServiceImpl extends ServiceImpl<WfInstanceMapper, WfInsta
 
     /** 为指定节点创建任务（含委托改派） */
     public void createTasks(WfInstance inst, WfNode node) {
+        if (inst == null || !StringUtils.hasText(inst.getId())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "流程实例不存在，无法创建任务");
+        }
+        if (node == null || !StringUtils.hasText(node.getId())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "流程节点不存在，无法创建任务");
+        }
         List<Assignee> assignees = resolveAssignees(inst, node);
         // 数据报送流程的审批节点：候选审批人 = 角色成员 ∩ 表级APPROVE权限；无人则兜底超管
         if ("ROLE".equals(node.getAssignType()) && "REPORT_GENERATION".equals(inst.getBizType())) {
@@ -89,10 +112,16 @@ public class WfInstanceServiceImpl extends ServiceImpl<WfInstanceMapper, WfInsta
             }
         }
         if (assignees.isEmpty()) {
-            // 找不到审批人时兜底给发起人，避免流程卡死
-            assignees.add(new Assignee(inst.getInitiatorId(), inst.getInitiatorName()));
+            String nodeLabel = StringUtils.hasText(node.getNodeName()) ? node.getNodeName()
+                    : (StringUtils.hasText(node.getNodeCode()) ? node.getNodeCode() : "未知节点");
+            throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                    "节点「" + nodeLabel + "」未配置有效审批人，无法发起流程");
         }
         for (Assignee a : assignees) {
+            if (a == null || !StringUtils.hasText(a.id)) {
+                throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                        "节点「" + node.getNodeName() + "」存在无效审批人，无法创建任务");
+            }
             WfTask task = new WfTask();
             task.setInstanceId(inst.getId());
             task.setNodeId(node.getId());
@@ -113,9 +142,14 @@ public class WfInstanceServiceImpl extends ServiceImpl<WfInstanceMapper, WfInsta
             }
             taskMapper.insert(task);
         }
+        int rows = baseMapper.update(null, new UpdateWrapper<WfInstance>()
+                .eq("ID", inst.getId()).eq("STATUS", "RUNNING")
+                .set("CURRENT_NODE_ID", node.getId()).set("CURRENT_NODE_CODE", node.getNodeCode()));
+        if (rows == 0) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "流程实例已结束，无法流转");
+        }
         inst.setCurrentNodeId(node.getId());
         inst.setCurrentNodeCode(node.getNodeCode());
-        updateById(inst);
     }
 
     private List<Assignee> resolveAssignees(WfInstance inst, WfNode node) {
@@ -214,13 +248,18 @@ public class WfInstanceServiceImpl extends ServiceImpl<WfInstanceMapper, WfInsta
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void cancel(String instanceId, String reason) {
         WfInstance inst = getById(instanceId);
         if (inst == null) throw new BusinessException(ResultCode.PARAM_ERROR, "流程实例不存在");
         if (!"RUNNING".equals(inst.getStatus())) throw new BusinessException(ResultCode.PARAM_ERROR, "流程已结束");
+        LocalDateTime endTime = LocalDateTime.now();
+        int rows = baseMapper.update(null, new UpdateWrapper<WfInstance>()
+                .eq("ID", instanceId).eq("STATUS", "RUNNING")
+                .set("STATUS", "CANCELLED").set("END_TIME", endTime));
+        if (rows == 0) throw new BusinessException(ResultCode.BUSINESS_ERROR, "流程已结束或状态已变更");
         inst.setStatus("CANCELLED");
-        inst.setEndTime(LocalDateTime.now());
-        updateById(inst);
+        inst.setEndTime(endTime);
         List<WfTask> pending = taskMapper.selectList(new QueryWrapper<WfTask>()
                 .eq("INSTANCE_ID", instanceId).eq("STATUS", "PENDING"));
         for (WfTask t : pending) {

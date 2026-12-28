@@ -10,6 +10,7 @@ import com.bank.report.system.schedule.entity.SysJobPlan;
 import com.bank.report.system.schedule.service.JobPlanService;
 import com.bank.report.system.schedule.service.JobService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -93,28 +94,59 @@ public class JobPlanServiceImpl extends ServiceImpl<SysJobPlanMapper, SysJobPlan
 
     @Override
     public void runDuePlans() {
-        LocalDateTime now = LocalDateTime.now();
-        List<SysJobPlan> plans = list(new QueryWrapper<SysJobPlan>()
-                .eq("STATUS", 1)
-                .isNotNull("NEXT_RUN_TIME")
-                .le("NEXT_RUN_TIME", now));
-        for (SysJobPlan plan : plans) {
-            if (!running.add(plan.getId())) continue;
-            try {
-                if (plan.getEndTime() != null && now.isAfter(plan.getEndTime())) {
-                    plan.setStatus(0);
-                    updateById(plan);
-                    continue;
+        try {
+            LocalDateTime scanNow = LocalDateTime.now();
+            List<SysJobPlan> plans = list(new QueryWrapper<SysJobPlan>()
+                    .eq("STATUS", 1)
+                    .isNotNull("NEXT_RUN_TIME")
+                    .le("NEXT_RUN_TIME", scanNow));
+            for (SysJobPlan plan : plans) {
+                if (!running.add(plan.getId())) continue;
+                try {
+                    try {
+                        LocalDateTime now = LocalDateTime.now();
+                        if (plan.getEndTime() != null && now.isAfter(plan.getEndTime())) {
+                            // 过期计划置停用同样用条件更新，避免覆盖并发修改
+                            update(new LambdaUpdateWrapper<SysJobPlan>()
+                                    .eq(SysJobPlan::getId, plan.getId())
+                                    .eq(SysJobPlan::getStatus, 1)
+                                    .le(SysJobPlan::getNextRunTime, plan.getNextRunTime())
+                                    .set(SysJobPlan::getStatus, 0)
+                                    .set(SysJobPlan::getUpdateTime, now));
+                            continue;
+                        }
+                        LocalDateTime next = computeNext(plan, now);
+                        // 数据库条件更新抢占本次执行：只有仍启用且 NEXT_RUN_TIME 未被其他实例推进的请求才能成功
+                        int claimed = baseMapper.update(null, new LambdaUpdateWrapper<SysJobPlan>()
+                                .eq(SysJobPlan::getId, plan.getId())
+                                .eq(SysJobPlan::getStatus, 1)
+                                .le(SysJobPlan::getNextRunTime, plan.getNextRunTime())
+                                .set(SysJobPlan::getNextRunTime, next)
+                                .set(SysJobPlan::getUpdateTime, now));
+                        if (claimed == 0) {
+                            continue;
+                        }
+                        plan.setNextRunTime(next);
+                        try {
+                            jobService.execute(plan.getJobId(), plan.getId(), "SCHEDULE");
+                            // 仅执行成功后记录上次运行时间，失败不覆盖
+                            update(new LambdaUpdateWrapper<SysJobPlan>()
+                                    .eq(SysJobPlan::getId, plan.getId())
+                                    .set(SysJobPlan::getLastRunTime, now)
+                                    .set(SysJobPlan::getUpdateTime, LocalDateTime.now()));
+                        } catch (Exception e) {
+                            log.warn("Scheduled job plan {} execution failed: {}", plan.getPlanCode(), e.getMessage());
+                        }
+                    } finally {
+                        // 独立嵌套 finally：无论抢占/回写是否异常都移除本地运行标记
+                        running.remove(plan.getId());
+                    }
+                } catch (Exception e) {
+                    log.warn("Scheduled job plan {} failed: {}", plan.getPlanCode(), e.getMessage());
                 }
-                jobService.execute(plan.getJobId(), plan.getId(), "SCHEDULE");
-                plan.setLastRunTime(now);
-            } catch (Exception e) {
-                log.warn("Scheduled job plan {} failed: {}", plan.getPlanCode(), e.getMessage());
-            } finally {
-                plan.setNextRunTime(computeNext(plan, LocalDateTime.now()));
-                updateById(plan);
-                running.remove(plan.getId());
             }
+        } catch (Exception e) {
+            log.error("Scan due job plans failed: {}", e.getMessage(), e);
         }
     }
 

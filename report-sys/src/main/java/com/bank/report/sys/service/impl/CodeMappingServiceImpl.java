@@ -29,16 +29,48 @@ public class CodeMappingServiceImpl implements CodeMappingService {
             "DS_CODE_TYPE_ID", "DS_CODE_TYPE_NAME", "DS_PARENT_CODE_ID", "SRC_CODE_ID", "SRC_CODE_NAME",
             "SRC_CODE_FROM_TAB", "SRC_CODE_TYPE_ID", "SRC_CODE_TYPE_NAME", "SRC_SYS_ID", "SRC_PARENT_CODE_ID");
 
+    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(FIELDS);
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Override
-    public PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String keyword,
-                                                  String tagSysId, String codeType) {
+    public PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String keyword, String tagSysId,
+                                                String codeType, String filters, String sortField, String sortOrder) {
         int pn = pageNum == null || pageNum < 1 ? 1 : pageNum;
         int ps = pageSize == null || pageSize < 1 ? 20 : pageSize;
         StringBuilder where = new StringBuilder(" WHERE DELETED = 0 ");
         List<Object> args = new ArrayList<>();
+        appendBaseFilters(where, args, keyword, tagSysId, codeType);
+        for (DictQuerySupport.Filter f : DictQuerySupport.parseFilters(filters, ALLOWED)) {
+            DictQuerySupport.appendColumnFilter(where, args, f);
+        }
+        String order = DictQuerySupport.orderClause(sortField, sortOrder, ALLOWED, " ORDER BY CREATE_TIME DESC");
+        Long total = jdbcTemplate.queryForObject("SELECT COUNT(1) FROM SYS_CODE_MAPPING" + where,
+                Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(ps); pageArgs.add((pn - 1) * ps);
+        List<Map<String, Object>> rows = jdbcTemplate.query(
+                "SELECT * FROM SYS_CODE_MAPPING" + where + order + " LIMIT ? OFFSET ?",
+                (rs, i) -> row(rs), pageArgs.toArray());
+        return new PageResult<>(rows, total == null ? 0 : total, ps, pn);
+    }
+
+    @Override
+    public List<String> columnValues(String field, String keyword, String tagSysId, String codeType) {
+        String col = DictQuerySupport.allowedColumn(field, ALLOWED);
+        if (col == null) return java.util.Collections.emptyList();
+        StringBuilder where = new StringBuilder(" WHERE DELETED = 0 ");
+        List<Object> args = new ArrayList<>();
+        appendBaseFilters(where, args, keyword, tagSysId, codeType);
+        List<String> rows = jdbcTemplate.query(
+                "SELECT DISTINCT " + col + " FROM SYS_CODE_MAPPING" + where + " ORDER BY " + col,
+                (rs, i) -> rs.getString(1), args.toArray());
+        return DictQuerySupport.normalizeValues(rows);
+    }
+
+    private void appendBaseFilters(StringBuilder where, List<Object> args, String keyword,
+                                   String tagSysId, String codeType) {
         if (StringUtils.hasText(keyword)) {
             where.append(" AND (TAG_CODE_FROM_TAB LIKE ? OR TAG_CODE_TAB_NAME LIKE ? OR TAG_CODE_COLUMN LIKE ?"
                     + " OR DS_CODE_ID LIKE ? OR SRC_CODE_ID LIKE ?) ");
@@ -51,14 +83,6 @@ public class CodeMappingServiceImpl implements CodeMappingService {
         if (StringUtils.hasText(codeType)) {
             where.append(" AND TAG_CODE_TYPE_ID = ? "); args.add(codeType.trim());
         }
-        Long total = jdbcTemplate.queryForObject("SELECT COUNT(1) FROM SYS_CODE_MAPPING" + where,
-                Long.class, args.toArray());
-        List<Object> pageArgs = new ArrayList<>(args);
-        pageArgs.add(ps); pageArgs.add((pn - 1) * ps);
-        List<Map<String, Object>> rows = jdbcTemplate.query(
-                "SELECT * FROM SYS_CODE_MAPPING" + where + " ORDER BY CREATE_TIME DESC LIMIT ? OFFSET ?",
-                (rs, i) -> row(rs), pageArgs.toArray());
-        return new PageResult<>(rows, total == null ? 0 : total, ps, pn);
     }
 
     @Override

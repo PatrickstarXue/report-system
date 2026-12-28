@@ -23,8 +23,8 @@ public class GatewayAuthProperties {
     /** 是否强制所有非白名单请求必须携带有效 JWT */
     private boolean authEnabled = true;
 
-    /** 下游服务是否信任本网关透传的用户头；仅联调时可置 false */
-    private boolean trustHeader = true;
+    /** 下游服务是否信任本网关透传的用户头；默认 false，仅受信内网联调时可显式置 true */
+    private boolean trustHeader = false;
 
     public List<String> getWhitelist() {
         return whitelist;

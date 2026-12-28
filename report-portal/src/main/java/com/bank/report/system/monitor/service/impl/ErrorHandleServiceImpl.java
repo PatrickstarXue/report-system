@@ -289,12 +289,9 @@ public class ErrorHandleServiceImpl implements ErrorHandleService {
             e.setUpdateBy(currentName());
             e.setUpdateTime(LocalDateTime.now());
             e.setDeleted(0);
-            try {
-                errorMapper.insert(e);
-                created++;
-            } catch (Exception ex) {
-                log.warn("校验转差错失败 ruleId={} dataId={}: {}", ruleId, dataId, ex.getMessage());
-            }
+            // 事务内不吞 SQL 异常：插入失败立即抛出回滚整批，避免 rollback-only 与静默丢失
+            errorMapper.insert(e);
+            created++;
         }
         return created;
     }

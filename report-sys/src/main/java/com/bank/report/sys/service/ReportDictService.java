@@ -10,8 +10,12 @@ import java.util.Map;
  */
 public interface ReportDictService {
 
-    /** 分页读取报表字典快照 */
-    PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String keyword);
+    /** 分页读取报表字典快照；filters 为列值筛选 JSON，sortField/sortOrder 为单列排序 */
+    PageResult<Map<String, Object>> page(Integer pageNum, Integer pageSize, String keyword,
+                                         String filters, String sortField, String sortOrder);
+
+    /** 某列去重取值（供列筛选面板使用），keyword 与分页查询保持同口径 */
+    List<String> columnValues(String field, String keyword);
 
     /** 从 SYS_META_MODULE/MODEL/FIELD 聚合，覆盖写入快照表，返回同步行数 */
     int sync();

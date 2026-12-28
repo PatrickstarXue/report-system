@@ -9,10 +9,14 @@ spring:
     nacos:
       server-addr: ${NACOS_ADDR:127.0.0.1:8848}
       username: ${NACOS_USER:nacos}
-      password: ${NACOS_PASSWORD:nacos}
+      password: ${NACOS_PASSWORD}
       discovery:
+        username: ${NACOS_USER:nacos}
+        password: ${NACOS_PASSWORD}
         fail-fast: ${NACOS_FAIL_FAST:false}
       config:
+        username: ${NACOS_USER:nacos}
+        password: ${NACOS_PASSWORD}
         file-extension: yml
   config:
     import:

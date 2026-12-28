@@ -79,9 +79,8 @@ public class SysUserController {
     @PostMapping("/{id}/init-password")
     @RequirePermission("system:user:edit")
     @AuditLog(module = "用户管理", operation = "初始化密码", type = "UPDATE")
-    public Result<Void> initPassword(@PathVariable("id") String id) {
-        userService.initPassword(id);
-        return Result.ok();
+    public Result<String> initPassword(@PathVariable("id") String id) {
+        return Result.ok(userService.initPassword(id));
     }
 
     @PostMapping("/{id}/unlock")

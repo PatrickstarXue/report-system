@@ -21,6 +21,24 @@ public class SecurityProperties {
     /** Authorization 头前缀 */
     private String tokenPrefix = "Bearer ";
 
+    /** 登录验证码开关 */
+    private boolean captchaEnabled = true;
+
+    /** 验证码有效期（秒） */
+    private int captchaExpireSeconds = 120;
+
+    /** IP 维度登录限流：窗口内最大尝试次数 */
+    private int loginIpLimit = 30;
+
+    /** IP 维度限流窗口（秒） */
+    private int loginIpWindowSeconds = 300;
+
+    /** 账号维度登录限流：窗口内最大尝试次数 */
+    private int loginUserLimit = 10;
+
+    /** 账号维度限流窗口（秒） */
+    private int loginUserWindowSeconds = 300;
+
     private Password password = new Password();
 
     @Data

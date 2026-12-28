@@ -24,12 +24,14 @@ import com.bank.report.system.report.util.ReportPeriod;
 import com.bank.report.common.api.auth.ModelPermissionChecker;
 import com.bank.report.common.api.auth.SysLookupApi;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -61,13 +63,13 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
     @Autowired private SysLookupApi sysLookupApi;
     @Autowired private SysReportGenerationMapper generationMapper;
 
-    /** 请求内机构名称缓存，避免逐行查库 */
-    private Map<String, String> orgNameCache;
+    /** 通过代理调用自身方法，确保 @Transactional 生效（batchApprove 逐条事务隔离） */
+    @Autowired @Lazy private WfTaskService self;
 
     @Override
     public PageResult<WorkflowTaskVO> page(TaskQuery query) {
         LoginUser user = currentUser();
-        orgNameCache = new HashMap<>();
+        Map<String, String> orgCache = new HashMap<>();
         QueryWrapper<WfTask> w = new QueryWrapper<>();
         w.eq("ASSIGNEE_ID", user.getUserId());
         if (StringUtils.hasText(query.getStatus())) {
@@ -134,9 +136,9 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         List<WorkflowTaskVO> all = new ArrayList<>();
         for (WfTask t : tasks) {
             WfInstance inst = instances.get(t.getInstanceId());
-            WorkflowTaskVO vo = toVO(t, inst, models, batches);
-            // 表级权限复核：权限被撤销/从未授权的任务不再显示，避免越权访问
-            if (!visibleByModelPermission(user, vo)) continue;
+            WorkflowTaskVO vo = toVO(t, inst, models, batches, orgCache);
+            // 表级权限复核：权限被撤销/从未授权的任务不再显示，避免越权访问；委托任务按原授权人复核
+            if (!visibleByModelPermission(user, vo, t)) continue;
             vo.setCanWithdraw(withdrawable.contains(t.getId()));
             if (StringUtils.hasText(vo.getModelId()) && StringUtils.hasText(vo.getPeriod())) {
                 vo.setValidationStatus(validationStatus.getOrDefault(
@@ -190,7 +192,8 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
             if (StringUtils.hasText(mid)) {
                 String action = ModuleWfConfigServiceImpl.OPERATOR_NODE_CODE.equals(t.getNodeCode())
                         ? ModelPermissionChecker.ACTION_FILL : ModelPermissionChecker.ACTION_APPROVE;
-                if (!modelPermissionService.has(user.getUserId(), mid, action)) continue;
+                String permUserId = StringUtils.hasText(t.getDelegateFrom()) ? t.getDelegateFrom() : user.getUserId();
+                if (!modelPermissionService.has(permUserId, mid, action)) continue;
             }
             if (StringUtils.hasText(moduleId)) {
                 MetaLookupApi.ModelBrief m = mid == null ? null : models.get(mid);
@@ -234,7 +237,8 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
     }
 
     /** 任务 + 实例 → 列表视图 */
-    private WorkflowTaskVO toVO(WfTask t, WfInstance inst, Map<String, MetaLookupApi.ModelBrief> models, Map<String, ReportBatch> batches) {
+    private WorkflowTaskVO toVO(WfTask t, WfInstance inst, Map<String, MetaLookupApi.ModelBrief> models, Map<String, ReportBatch> batches,
+                               Map<String, String> orgCache) {
         WorkflowTaskVO vo = new WorkflowTaskVO();
         vo.setId(t.getId());
         vo.setInstanceId(t.getInstanceId());
@@ -270,22 +274,21 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
             }
         }
         vo.setOrgId(inst.getOrgId());
-        vo.setOrgName(resolveOrgName(inst));
+        vo.setOrgName(resolveOrgName(inst, orgCache));
         return vo;
     }
 
-    /** 机构：优先实例上的机构，其次发起人所属机构 */
-    private String resolveOrgName(WfInstance inst) {
-        if (orgNameCache == null) orgNameCache = new HashMap<>();
+    /** 机构：优先实例上的机构，其次发起人所属机构（请求内局部缓存，避免单例字段并发串扰） */
+    private String resolveOrgName(WfInstance inst, Map<String, String> orgCache) {
         String orgId = inst.getOrgId();
         if (!StringUtils.hasText(orgId) && StringUtils.hasText(inst.getInitiatorId())) {
             orgId = sysLookupApi.userOrgIds(
                     Collections.singletonList(inst.getInitiatorId())).get(inst.getInitiatorId());
         }
         if (!StringUtils.hasText(orgId)) return null;
-        if (orgNameCache.containsKey(orgId)) return orgNameCache.get(orgId);
+        if (orgCache.containsKey(orgId)) return orgCache.get(orgId);
         String name = sysLookupApi.orgNames(Collections.singletonList(orgId)).get(orgId);
-        orgNameCache.put(orgId, name);
+        orgCache.put(orgId, name);
         return name;
     }
 
@@ -293,12 +296,15 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
      * 表级权限复核：报表生成类任务按节点类型要求 FILL（经办）/ APPROVE（审批），
      * 权限被撤销或从未授权的任务不再显示；非报表生成任务（如批次任务）不受此约束。
      */
-    private boolean visibleByModelPermission(LoginUser user, WorkflowTaskVO vo) {
+    private boolean visibleByModelPermission(LoginUser user, WorkflowTaskVO vo, WfTask task) {
         if (vo == null || user == null) return true;
         if (!StringUtils.hasText(vo.getModelId())) return true;
         String action = ModuleWfConfigServiceImpl.OPERATOR_NODE_CODE.equals(vo.getNodeCode())
                 ? ModelPermissionChecker.ACTION_FILL : ModelPermissionChecker.ACTION_APPROVE;
-        return modelPermissionService.has(user.getUserId(), vo.getModelId(), action);
+        // 委托任务：按 delegate_from 记录的原始授权人复核表级权限，避免受托人无权限导致待办隐藏
+        String permUserId = task != null && StringUtils.hasText(task.getDelegateFrom())
+                ? task.getDelegateFrom() : user.getUserId();
+        return modelPermissionService.has(permUserId, vo.getModelId(), action);
     }
 
     /** 报表名称 / 期数范围 / 机构 / 模块 过滤 */
@@ -358,12 +364,21 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         WfNode node = nodeMapper.selectById(task.getNodeId());
         if (node == null) throw new BusinessException(ResultCode.PARAM_ERROR, "流程节点不存在");
 
-        // 数据报送流程的审批节点：校验表级 APPROVE 权限（经办节点由生成人确认，不作此校验）
+        // 发起人与审批人隔离（经办确认节点由生成人本人确认，不适用）
+        if (!"REPORT_GENERATION_TODO".equals(task.getNodeCode())
+                && StringUtils.hasText(inst.getInitiatorId())
+                && Objects.equals(inst.getInitiatorId(), user.getUserId())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "发起人不能审批自己发起的流程");
+        }
+
+        // 数据报送流程的审批节点：校验表级 APPROVE 权限（经办节点由生成人确认，不作此校验）；委托任务按原授权人复核
         if ("REPORT_GENERATION".equals(inst.getBizType())
                 && !"REPORT_GENERATION_TODO".equals(task.getNodeCode())
                 && !user.isSuperAdmin()) {
             String modelId = extractModelId(inst.getBizId());
-            if (!modelPermissionService.has(user.getUserId(), modelId, ModelPermissionChecker.ACTION_APPROVE)) {
+            String permUserId = StringUtils.hasText(task.getDelegateFrom())
+                    ? task.getDelegateFrom() : user.getUserId();
+            if (!modelPermissionService.has(permUserId, modelId, ModelPermissionChecker.ACTION_APPROVE)) {
                 throw new BusinessException(ResultCode.FORBIDDEN, "您没有该报表的审批权限，无法处理此任务");
             }
         }
@@ -378,10 +393,21 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
             }
         }
 
-        task.setStatus("APPROVE".equals(request.getResult()) ? "APPROVED" : "REJECTED");
+        String newStatus = "APPROVE".equals(request.getResult()) ? "APPROVED" : "REJECTED";
+        LocalDateTime now = LocalDateTime.now();
+        // CAS：仅当任务仍为 PENDING 时更新，避免并发/双击重复审批
+        UpdateWrapper<WfTask> taskUpdate = new UpdateWrapper<WfTask>()
+                .eq("ID", task.getId()).eq("STATUS", "PENDING")
+                .set("STATUS", newStatus)
+                .set("OPINION", request.getOpinion())
+                .set("APPROVE_TIME", now);
+        int updated = baseMapper.update(null, taskUpdate);
+        if (updated == 0) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR, "该任务已处理，请刷新后重试");
+        }
+        task.setStatus(newStatus);
         task.setOpinion(request.getOpinion());
-        task.setApproveTime(LocalDateTime.now());
-        updateById(task);
+        task.setApproveTime(now);
 
         WfOpinion opinion = new WfOpinion();
         opinion.setInstanceId(task.getInstanceId());
@@ -401,6 +427,12 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
 
         if ("REJECT".equals(request.getResult())) {
             skipPendingTasks(task.getInstanceId(), task.getNodeId());
+            // 回退前清理目标节点及下游的历史任务（保留本次驳回任务作为已办记录），避免新一轮会签计数被历史任务污染
+            int targetSort = rejectTarget.getSortNo() == null ? 0 : rejectTarget.getSortNo();
+            remove(new QueryWrapper<WfTask>()
+                    .eq("INSTANCE_ID", task.getInstanceId())
+                    .ge("SORT_NO", targetSort)
+                    .ne("ID", task.getId()));
             instanceService.createTasks(inst, rejectTarget);
             instanceService.writeHistory(inst.getId(), node.getNodeCode(), rejectTarget.getNodeCode(),
                     "RETURN", rejectTarget.getId(), rejectTarget.getNodeCode(),
@@ -410,15 +442,18 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         }
 
         // 通过判定：ANY 任一通过 / ALL 全部通过 / RATIO 达到比例
+        // 仅统计当前轮次有效任务（APPROVED + PENDING），排除历史 SKIPPED/REJECTED 行
         List<WfTask> nodeTasks = list(new QueryWrapper<WfTask>()
-                .eq("INSTANCE_ID", task.getInstanceId()).eq("NODE_ID", task.getNodeId()));
+                .eq("INSTANCE_ID", task.getInstanceId()).eq("NODE_ID", task.getNodeId())
+                .in("STATUS", Arrays.asList("APPROVED", "PENDING")));
         int approved = 0;
         for (WfTask t : nodeTasks) if ("APPROVED".equals(t.getStatus())) approved++;
+        int total = nodeTasks.size();
         String mode = StringUtils.hasText(node.getApproveMode()) ? node.getApproveMode() : "ANY";
         int ratio = node.getApproveRatio() == null ? 100 : node.getApproveRatio();
         boolean done;
-        if ("ALL".equals(mode)) done = approved >= nodeTasks.size();
-        else if ("RATIO".equals(mode)) done = nodeTasks.size() > 0 && approved * 100 >= nodeTasks.size() * ratio;
+        if ("ALL".equals(mode)) done = total > 0 && approved >= total;
+        else if ("RATIO".equals(mode)) done = total > 0 && approved * 100 >= total * ratio;
         else done = approved >= 1;
         if (!done) return;
 
@@ -444,10 +479,16 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         int success = 0;
         if (requests != null) {
             for (ApprovalRequest r : requests) {
+                if (r == null) {
+                    failures.add("审批请求不能为空");
+                    continue;
+                }
                 try {
-                    approve(r);
+                    // 经由 Spring 代理调用，逐条独立事务；单条失败仅回滚该条并记录原因
+                    self.approve(r);
                     success++;
                 } catch (Exception e) {
+                    log.warn("批量审批单条失败 taskId={}: {}", r.getTaskId(), e.getMessage());
                     failures.add(e.getMessage() == null ? "审批失败" : e.getMessage());
                 }
             }
@@ -464,6 +505,7 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteDone(String taskId) {
         LoginUser user = currentUser();
         WfTask task = getById(taskId);
@@ -475,6 +517,11 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
             throw new BusinessException(ResultCode.FORBIDDEN, "无权删除此已办事项");
         }
         String instanceId = task.getInstanceId();
+        WfInstance inst = StringUtils.hasText(instanceId) ? instanceMapper.selectById(instanceId) : null;
+        if (inst != null && "RUNNING".equals(inst.getStatus())) {
+            throw new BusinessException(ResultCode.BUSINESS_ERROR,
+                    "流程仍在运行中，无法删除已办事项，请等待流程结束后再清理");
+        }
         int count = 0;
         List<WfTask> tasks = list(new QueryWrapper<WfTask>().eq("INSTANCE_ID", instanceId));
         for (WfTask t : tasks) {
@@ -488,6 +535,7 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void withdraw(String taskId) {
         LoginUser user = currentUser();
         WfTask task = getById(taskId);
@@ -516,15 +564,21 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
         // 我方意见清除
         opinionMapper.delete(new QueryWrapper<WfOpinion>()
                 .eq("TASK_ID", task.getId()).eq("APPROVER_ID", user.getUserId()));
-        // 我的任务回到待办
+        // 我的任务回到待办（CAS：仍为 APPROVED 才更新）
+        int taskRows = baseMapper.update(null, new UpdateWrapper<WfTask>()
+                .eq("ID", task.getId()).eq("STATUS", "APPROVED")
+                .set("STATUS", "PENDING").set("OPINION", null).set("APPROVE_TIME", null));
+        if (taskRows == 0) throw new BusinessException(ResultCode.BUSINESS_ERROR, "任务状态已变更，无法撤回");
         task.setStatus("PENDING");
         task.setOpinion(null);
         task.setApproveTime(null);
-        updateById(task);
-        // 实例当前节点回退
+        // 实例当前节点回退（CAS：仍为 RUNNING 才更新）
+        int instRows = instanceMapper.update(null, new UpdateWrapper<WfInstance>()
+                .eq("ID", inst.getId()).eq("STATUS", "RUNNING")
+                .set("CURRENT_NODE_ID", task.getNodeId()).set("CURRENT_NODE_CODE", task.getNodeCode()));
+        if (instRows == 0) throw new BusinessException(ResultCode.BUSINESS_ERROR, "流程已结束，无法撤回");
         inst.setCurrentNodeId(task.getNodeId());
         inst.setCurrentNodeCode(task.getNodeCode());
-        instanceMapper.updateById(inst);
         instanceService.writeHistory(inst.getId(), task.getNodeCode(), task.getNodeCode(),
                 "WITHDRAW", task.getNodeId(), task.getNodeCode(),
                 user.getUserId(), user.getRealName(), "撤回至待办");
@@ -596,9 +650,13 @@ public class WfTaskServiceImpl extends ServiceImpl<WfTaskMapper, WfTask> impleme
     }
 
     private void finish(WfInstance inst, String result, String opinion, String operatorName) {
+        LocalDateTime endTime = LocalDateTime.now();
+        int rows = instanceMapper.update(null, new UpdateWrapper<WfInstance>()
+                .eq("ID", inst.getId()).eq("STATUS", "RUNNING")
+                .set("STATUS", result).set("END_TIME", endTime));
+        if (rows == 0) throw new BusinessException(ResultCode.BUSINESS_ERROR, "流程实例已结束，操作失败");
         inst.setStatus(result);
-        inst.setEndTime(LocalDateTime.now());
-        instanceMapper.updateById(inst);
+        inst.setEndTime(endTime);
         instanceService.writeHistory(inst.getId(), inst.getCurrentNodeCode(), null,
                 "COMPLETE", null, null, null, operatorName, "流程" + ("APPROVED".equals(result) ? "通过" : "驳回"));
 

@@ -1,0 +1,83 @@
+# 应用服务 K8s 部署模板（P6/E-5 安全基线）
+#
+# 用法：复制本文件到具体服务目录，替换 MODULE / 镜像 / 端口 / 环境变量后 kubectl apply。
+# 安全基线：非 root（10001）、根文件系统只读、禁止提权、丢弃全部 Linux capabilities、
+#          seccomp RuntimeDefault、敏感凭据只从 Secret 注入。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: report-MODULE
+  namespace: report-platform
+  labels:
+    app: report-MODULE
+    app.kubernetes.io/part-of: report-platform
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: report-MODULE
+  template:
+    metadata:
+      labels:
+        app: report-MODULE
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: report-MODULE
+          image: registry.example.internal/report/report-MODULE:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - configMapRef:
+                name: report-common-config
+            - secretRef:
+                name: report-app-secret
+          env:
+            - name: JAVA_OPTS
+              value: "-Xms256m -Xmx512m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: logs
+              mountPath: /app/logs
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: logs
+          emptyDir:
+            sizeLimit: 512Mi

@@ -313,12 +313,25 @@ public class MetaModuleServiceImpl extends ServiceImpl<MetaModuleMapper, MetaMod
         return col;
     }
 
-    /** SQL 字面量：数值不加引号，字符串转义单引号 */
+    /** SQL 字面量：数值不加引号；字符串转义反斜杠、单引号与控制字符（GBase 兼容 MySQL 转义） */
     private String sqlLiteral(Object v) {
         if (v == null) return "NULL";
         String s = String.valueOf(v).trim();
         if (s.matches("-?\\d+(\\.\\d+)?")) return s;
-        return "'" + s.replace("'", "''") + "'";
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '\'': sb.append("''"); break;
+                case '\0': sb.append("\\0"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\u001a': sb.append("\\Z"); break;
+                default: sb.append(c);
+            }
+        }
+        return "'" + sb + "'";
     }
 
     private String gbaseTableBody(Map<String, String> cols, List<String> pkCols) {

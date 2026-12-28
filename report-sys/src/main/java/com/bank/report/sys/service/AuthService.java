@@ -18,6 +18,6 @@ public interface AuthService {
     /** 修改当前用户密码 */
     void changePassword(PasswordChangeRequest request);
 
-    /** 管理员重置指定用户密码为初始密码 */
-    void resetPassword(String userId);
+    /** 管理员重置指定用户密码为随机一次性强口令，返回明文供管理员转交 */
+    String resetPassword(String userId);
 }

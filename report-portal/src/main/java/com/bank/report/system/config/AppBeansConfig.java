@@ -18,7 +18,8 @@ public class AppBeansConfig {
     }
 
     @Bean
-    public CryptoUtil cryptoUtil(@Value("${report.crypto.sm4-key}") String sm4Key) {
-        return new CryptoUtil(sm4Key);
+    public CryptoUtil cryptoUtil(@Value("${report.crypto.sm4-key}") String sm4Key,
+                                 @Value("${report.crypto.sm4-legacy-keys:}") String legacyKeys) {
+        return new CryptoUtil(sm4Key, legacyKeys);
     }
 }

@@ -19,6 +19,9 @@ public class LoginRequest implements Serializable {
     @NotBlank(message = "密码不能为空")
     private String password;
 
-    /** 验证码（预留，接入行内统一认证后启用） */
+    /** 验证码（图形验证码内容） */
     private String captcha;
+
+    /** 验证码标识（获取验证码接口返回） */
+    private String captchaId;
 }

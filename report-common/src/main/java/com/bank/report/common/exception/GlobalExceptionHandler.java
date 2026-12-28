@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import javax.validation.ConstraintViolation;
 import javax.validation.ConstraintViolationException;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -25,9 +26,36 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    /**
+     * 技术性异常文案特征（P6/E-6）：SQL/驱动/框架堆栈与类名一律不外泄，
+     * 命中后统一替换为通用文案，细节只留在服务端日志。
+     */
+    private static final Pattern TECHNICAL_MESSAGE = Pattern.compile(
+            "(?is)(exception|stacktrace|caused by|\\bat [a-z0-9_.$]+\\(|java\\.|javax\\.|jakarta\\.|sun\\.|"
+                    + "org\\.springframework|org\\.apache|com\\.bank\\.report|sqlstate|ora-|dmjdbc|"
+                    + "syntax error|sql syntax|unknown column|invalid table|select .* from |insert into |update .* set |delete from |"
+                    + "无效的表|无效的列|无效的模式|列名.*无效|表或视图不存在|语法分析|第\\s*\\d+\\s*行附近)");
+
+    private static final String GENERIC_ERROR = "操作失败，请稍后重试";
+
+    /** 对外错误文案脱敏：技术细节替换为通用文案 */
+    public static String sanitize(String message, String fallback) {
+        if (message == null || message.trim().isEmpty()) {
+            return fallback;
+        }
+        String msg = message.trim();
+        if (msg.length() > 300 || msg.indexOf('\n') >= 0 || msg.indexOf('\r') >= 0) {
+            return fallback;
+        }
+        if (TECHNICAL_MESSAGE.matcher(msg).find()) {
+            return fallback;
+        }
+        return msg;
+    }
+
     @ExceptionHandler(BusinessException.class)
     public Result<Void> handleBusinessException(BusinessException e) {
-        return Result.fail(e.getCode(), e.getMessage());
+        return Result.fail(e.getCode(), sanitize(e.getMessage(), GENERIC_ERROR));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -67,7 +95,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public Result<Void> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
-        return Result.fail(ResultCode.METHOD_NOT_ALLOWED, e.getMessage());
+        // 不回显框架原始异常拼接串，仅保留受支持方法信息
+        String supported = e.getSupportedHttpMethods() == null ? ""
+                : e.getSupportedHttpMethods().stream().map(Enum::name).collect(Collectors.joining(","));
+        return Result.fail(ResultCode.METHOD_NOT_ALLOWED,
+                supported.isEmpty() ? "请求方法不支持" : "请求方法不支持，支持的方法: " + supported);
     }
 
     @ExceptionHandler(Exception.class)

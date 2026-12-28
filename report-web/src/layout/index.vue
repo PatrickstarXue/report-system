@@ -15,7 +15,66 @@
       </button>
 
       <div class="menu-wrap" @click.capture="onMenuClickCapture">
-      <el-menu ref="menuRef" :default-active="route.fullPath" router background-color="var(--wb-side-bg)" text-color="var(--wb-side-text)" active-text-color="var(--wb-side-text-strong)">
+      <!-- 收缩态：仅显示图标，悬停向右弹出子菜单浮层 -->
+      <nav v-if="collapsed" class="rail" aria-label="功能导航">
+        <template v-for="item in railItems" :key="item.key">
+          <el-popover
+            v-if="item.hasChildren"
+            :visible="flyoutVisibleOf(item.key)"
+            placement="right-start"
+            trigger="hover"
+            :width="236"
+            :offset="12"
+            :show-after="90"
+            :hide-after="160"
+            popper-class="side-flyout-popper"
+            @update:visible="v => onFlyoutUpdate(item.key, v)"
+            @show="onFlyoutShow(item.key)"
+          >
+            <template #reference>
+              <button class="rail-item" type="button" :class="{ active: isFuncActive(item.func) }"
+                :aria-label="item.func.name" @click="onRailClick(item.func)">
+                <el-icon><component :is="iconFor(item.func)" /></el-icon>
+                <span v-if="badgeOf(item.func)" class="rail-badge">{{ badgeOf(item.func) }}</span>
+              </button>
+            </template>
+            <div class="flyout" @mouseleave="unlockFlyout">
+              <div class="flyout-head">
+                <el-icon><component :is="iconFor(item.func)" /></el-icon>
+                <span>{{ item.func.name }}</span>
+              </div>
+              <div class="flyout-body">
+                <template v-for="child in item.func.children" :key="child.id || child.path">
+                  <div v-if="child.children && child.children.length" class="flyout-group">
+                    <div class="flyout-group-title">{{ child.name }}</div>
+                    <button v-for="sub in child.children" :key="sub.id || sub.path" type="button"
+                      class="flyout-item" :class="{ active: isExactActive(sub.path) }"
+                      @click="flyoutGo(sub.path, item.key)">
+                      <el-icon><component :is="iconFor(sub)" /></el-icon>
+                      <span class="flyout-label" :title="sub.name">{{ sub.name }}</span>
+                      <span v-if="badgeOf(sub)" class="flyout-badge">{{ badgeOf(sub) }}</span>
+                    </button>
+                  </div>
+                  <button v-else type="button" class="flyout-item" :class="{ active: isExactActive(child.path) }"
+                    @click="flyoutGo(child.path, item.key)">
+                    <el-icon><component :is="iconFor(child)" /></el-icon>
+                    <span class="flyout-label" :title="child.name">{{ child.name }}</span>
+                    <span v-if="badgeOf(child)" class="flyout-badge">{{ badgeOf(child) }}</span>
+                  </button>
+                </template>
+              </div>
+            </div>
+          </el-popover>
+          <el-tooltip v-else :content="item.func.name" placement="right" :show-after="200" :hide-after="0">
+            <button class="rail-item" type="button" :class="{ active: isFuncActive(item.func) }"
+              :aria-label="item.func.name" @click="onRailClick(item.func)">
+              <el-icon><component :is="iconFor(item.func)" /></el-icon>
+              <span v-if="badgeOf(item.func)" class="rail-badge">{{ badgeOf(item.func) }}</span>
+            </button>
+          </el-tooltip>
+        </template>
+      </nav>
+      <el-menu v-else ref="menuRef" :default-active="route.fullPath" router background-color="var(--wb-side-bg)" text-color="var(--wb-side-text)" active-text-color="var(--wb-side-text-strong)">
         <template v-for="func in activeFunctions" :key="func.id || func.code || func.path">
           <el-sub-menu v-if="func.children && func.children.length" :index="'group-' + func.code" :data-menu-index="'group-' + func.code">
             <template #title>
@@ -166,7 +225,7 @@
 </template>
 
 <script setup>
-import { computed, ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { computed, reactive, ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import request from '../utils/request'
@@ -342,6 +401,68 @@ const activeModule = computed(() => menus.value.find(item => item.id === activeM
 const activeModuleName = computed(() => route.path === '/welcome' ? '首页' : (activeModule.value?.name || '首页'))
 const activeFunctions = computed(() => activeModule.value?.children || [])
 
+/** 收缩态图标导航 + 悬停子菜单浮层 */
+const railItems = computed(() => activeFunctions.value.map((func, i) => ({
+  key: func.id || func.code || func.path || ('func-' + i),
+  func,
+  hasChildren: !!(func.children && func.children.length)
+})))
+const flyoutVisible = reactive({})
+const flyoutLocked = ref(false)
+let unlockTimer = null
+watch(railItems, items => {
+  items.forEach(it => { if (typeof flyoutVisible[it.key] !== 'boolean') flyoutVisible[it.key] = false })
+}, { immediate: true })
+function flyoutVisibleOf(key) {
+  return !flyoutLocked.value && !!flyoutVisible[key]
+}
+function onFlyoutUpdate(key, val) {
+  if (flyoutLocked.value) return
+  flyoutVisible[key] = val
+}
+function onFlyoutShow(key) {
+  Object.keys(flyoutVisible).forEach(k => { if (k !== key) flyoutVisible[k] = false })
+}
+function unlockFlyout() {
+  flyoutLocked.value = false
+  if (unlockTimer) { clearTimeout(unlockTimer); unlockTimer = null }
+}
+function collectPaths(node) {
+  const out = node.path ? [node.path] : []
+  ;(node.children || []).forEach(c => out.push(...collectPaths(c)))
+  return out
+}
+function isExactActive(path) {
+  if (!path) return false
+  if ((route.fullPath || '') === path) return true
+  return !path.includes('?') && (route.path || '') === path
+}
+function isFuncActive(func) {
+  return collectPaths(func).some(p => {
+    if (!p) return false
+    if (isExactActive(p)) return true
+    const base = String(p).split('?')[0]
+    const cur = route.path || ''
+    return !!base && (cur === base || cur.startsWith(base + '/'))
+  })
+}
+function flyoutGo(path, key) {
+  flyoutLocked.value = true
+  flyoutVisible[key] = false
+  if (unlockTimer) clearTimeout(unlockTimer)
+  unlockTimer = setTimeout(unlockFlyout, 800)
+  if (path && !isExactActive(path)) router.push(path)
+}
+/** 收缩态点击图标：展开侧栏；分组展开并展开该分组，叶子项直接跳转 */
+function onRailClick(func) {
+  setCollapsed(false)
+  if (func.children && func.children.length) {
+    nextTick(() => menuRef.value?.open('group-' + func.code))
+  } else if (func.path && !isExactActive(func.path)) {
+    nextTick(() => router.push(func.path))
+  }
+}
+
 /** 待办/已办共用同一路由，按 tab 参数区分标题 */
 const pageTitle = computed(() => {
   if (route.path === '/welcome') return ''
@@ -435,6 +556,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   if (offTodoChanged) offTodoChanged()
+  if (unlockTimer) clearTimeout(unlockTimer)
 })
 </script>
 
@@ -465,6 +587,15 @@ onUnmounted(() => {
 .aside.is-collapsed :deep(.el-menu-item > span:not(.menu-badge)),
 .aside.is-collapsed :deep(.el-sub-menu__title > span:not(.menu-badge)) { display: none; }
 .aside.is-collapsed :deep(.menu-badge) { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 8px; width: 8px; height: 8px; padding: 0; margin: 0; overflow: hidden; border-radius: 50%; font-size: 0; line-height: 1; color: transparent; }
+/* 收缩态：图标导航条 */
+.rail { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 12px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.rail::-webkit-scrollbar { width: 0; }
+.rail-item { position: relative; flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--wb-side-text); cursor: pointer; transition: background-color var(--wb-dur) var(--wb-ease), color var(--wb-dur) var(--wb-ease), transform var(--wb-dur) var(--wb-ease); }
+.rail-item:hover { background: var(--wb-side-tint-strong); color: var(--wb-side-text-strong); }
+.rail-item.active { background: var(--wb-side-tint-strong); color: var(--wb-side-text-strong); }
+.rail-item.active::before { content: ''; position: absolute; left: -12px; top: 50%; width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: var(--wb-side-text-strong); transform: translateY(-50%); }
+.rail-item .el-icon { font-size: 17px; }
+.rail-badge { position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: #f56c6c; color: #fff; font-size: 10px; line-height: 15px; text-align: center; box-shadow: 0 0 0 1px var(--wb-side-bg); }
 .logo { flex: none; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: var(--wb-side-text-strong); cursor: pointer; }
 .logo-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--wb-radius); background: var(--wb-side-mark-bg); border: 1px solid var(--wb-side-mark-border); color: var(--wb-side-mark-ink, var(--wb-side-text-strong)); font-size: 13px; font-weight: 600; }
 .logo-text { font-size: 16px; font-weight: 600; letter-spacing: .04em; }
@@ -544,4 +675,28 @@ onUnmounted(() => {
 .msg-item:hover { background: var(--wb-bg-soft); }
 .msg-item-title { font-size: 13px; color: var(--wb-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-item-time { flex: none; font-size: 11px; color: var(--wb-ink-4); }
+</style>
+
+<style>
+/* 收缩态悬停子菜单浮层（popper 挂载于 body，需全局样式） */
+.side-flyout-popper.el-popper { padding: 0; border-radius: var(--wb-radius-lg); overflow: hidden; }
+.side-flyout-popper .flyout { animation: side-flyout-in 160ms var(--wb-ease) both; }
+@keyframes side-flyout-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.side-flyout-popper .flyout-head { display: flex; align-items: center; gap: 8px; padding: 11px 14px; font-size: 13px; font-weight: 600; color: var(--wb-ink); background: var(--wb-brand-soft); border-bottom: 1px solid var(--wb-line); }
+.side-flyout-popper .flyout-head .el-icon { flex: none; font-size: 15px; color: var(--wb-brand); }
+.side-flyout-popper .flyout-body { padding: 6px; max-height: min(68vh, 520px); overflow-y: auto; }
+.side-flyout-popper .flyout-group { margin-bottom: 4px; }
+.side-flyout-popper .flyout-group:last-child { margin-bottom: 0; }
+.side-flyout-popper .flyout-group-title { padding: 7px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--wb-ink-3); }
+.side-flyout-popper .flyout-item { width: 100%; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--wb-radius); background: transparent; color: var(--wb-ink-2); font-size: 13px; font-family: inherit; text-align: left; cursor: pointer; transition: background-color 140ms var(--wb-ease), color 140ms var(--wb-ease); }
+.side-flyout-popper .flyout-item:hover { background: var(--wb-bg-soft); color: var(--wb-ink); }
+.side-flyout-popper .flyout-item.active { background: var(--wb-brand-soft); color: var(--wb-brand); font-weight: 600; }
+.side-flyout-popper .flyout-item .el-icon { flex: none; font-size: 14px; color: var(--wb-ink-3); }
+.side-flyout-popper .flyout-item:hover .el-icon,
+.side-flyout-popper .flyout-item.active .el-icon { color: var(--wb-brand); }
+.side-flyout-popper .flyout-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-flyout-popper .flyout-badge { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #f56c6c; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
 </style>

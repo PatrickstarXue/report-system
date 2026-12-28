@@ -37,12 +37,18 @@ ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
     JAVA_OPTS="-Xms512m -Xmx1024m -XX:+UseG1GC -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs"
 
+# P6(E-5)：创建专用非 root 用户（uid/gid 10001），应用以最小权限运行
 RUN apk add --no-cache tzdata curl && \
     cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
     echo "Asia/Shanghai" > /etc/timezone && \
-    mkdir -p /app/logs
+    addgroup -g 10001 -S app && \
+    adduser -u 10001 -S -G app -h /app app && \
+    mkdir -p /app/logs /tmp && \
+    chown -R 10001:10001 /app
 
-COPY --from=build /build/${MODULE}/target/*.jar /app/app.jar
+COPY --from=build --chown=10001:10001 /build/${MODULE}/target/*.jar /app/app.jar
+
+USER 10001:10001
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \

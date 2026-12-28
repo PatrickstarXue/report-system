@@ -2,6 +2,7 @@ package com.bank.report.common.web.config;
 
 import com.bank.report.common.util.JwtUtil;
 import com.bank.report.common.web.filter.GatewayHeaderAuthFilter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -17,12 +18,12 @@ import javax.servlet.Filter;
  * 用户上下文装配的自动配置。
  *
  * 两种模式靠 report.gateway.trust-header 切换：
- *   true （默认，走网关）：信 X-User-* 请求头，不解析 JWT
- *   false（本地直连调试）：从 Authorization 头解析 JWT，等价于单体行为
+ *   false（默认，推荐）：从 Authorization 头解析并校验 JWT，等于在每个服务再验一次签
+ *   true （仅限受信内网联调）：信任 X-User-* 请求头，不解析 JWT；可被直连伪造身份，务必显式开启
  *
- * 之所以做成开关而不是写死：迁移期 5 个服务要能单独启动调试，
- * 那时代理链上还没有网关，请求头是空的。
+ * 默认关闭信任头，保证绕过网关直连业务端口时无法用伪造的 X-User-* 头提权。
  */
+@Slf4j
 @Configuration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class GatewayAuthAutoConfiguration {
@@ -30,9 +31,12 @@ public class GatewayAuthAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(GatewayHeaderAuthFilter.class)
     public GatewayHeaderAuthFilter gatewayHeaderAuthFilter(
-            @Value("${report.gateway.trust-header:true}") boolean trustHeader,
+            @Value("${report.gateway.trust-header:false}") boolean trustHeader,
             ObjectProvider<JwtUtil> jwtUtilProvider,
             ObjectProvider<com.bank.report.common.api.auth.RolePermissionResolver> resolverProvider) {
+        if (trustHeader) {
+            log.warn("report.gateway.trust-header=true：当前服务信任 X-User-* 请求头，可被直连伪造身份，仅允许受信内网联调使用");
+        }
         // resolver 是可选的：只有实现了它的服务才能在「权限头超长被网关丢弃」时按角色回查。
         // 没实现的服务在那种场景下会拿到空权限，因此每个对外提供接口的服务都应实现。
         return new GatewayHeaderAuthFilter(trustHeader,

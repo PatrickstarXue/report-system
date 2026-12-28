@@ -68,6 +68,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- 报表生成同模型+期次分布式锁（Redis SET NX + Lua 释放） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
         <!-- 微服务注册与配置中心（dev profile 下 fail-fast=false，Nacos 未起也能本地跑） -->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
@@ -80,6 +85,13 @@
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-bootstrap</artifactId>
+            <!-- P6: 不用的 bootstrap 配置解密组件会传递引入已停更的 bcprov-jdk15on，显式排除避免与 jdk18on 双份 BC 冲突 -->
+            <exclusions>
+                <exclusion>
+                    <groupId>org.springframework.security</groupId>
+                    <artifactId>spring-security-rsa</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

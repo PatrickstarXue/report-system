@@ -206,16 +206,57 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         });
     }
 
-    /** GBase 原生 CALL 参数转 SQL 字面量（字符串转义单引号，数值直接输出） */
+    /** GBase 原生 CALL 参数转 SQL 字面量：数值必须为合法数字，字符串转义反斜杠与控制字符 */
     private String sqlLiteral(Map<String, Object> param) {
         Object raw = param == null ? null : param.get("value");
         if (raw == null) return "NULL";
         String type = String.valueOf(param.getOrDefault("type", "VARCHAR")).toUpperCase(Locale.ROOT);
-        if ("INTEGER".equals(type) || "BIGINT".equals(type) || "DECIMAL".equals(type)
-                || "BOOLEAN".equals(type)) {
-            return String.valueOf(raw);
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty()) return "NULL";
+        switch (type) {
+            case "INTEGER":
+                try {
+                    return Integer.toString(Integer.parseInt(text));
+                } catch (NumberFormatException e) {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "整数参数格式非法: " + text);
+                }
+            case "BIGINT":
+                try {
+                    return Long.toString(Long.parseLong(text));
+                } catch (NumberFormatException e) {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "长整数参数格式非法: " + text);
+                }
+            case "DECIMAL":
+                try {
+                    return new BigDecimal(text).toPlainString();
+                } catch (NumberFormatException e) {
+                    throw new BusinessException(ResultCode.PARAM_ERROR, "小数参数格式非法: " + text);
+                }
+            case "BOOLEAN":
+                if ("true".equalsIgnoreCase(text) || "1".equals(text)) return "TRUE";
+                if ("false".equalsIgnoreCase(text) || "0".equals(text)) return "FALSE";
+                throw new BusinessException(ResultCode.PARAM_ERROR, "布尔参数仅支持 true/false");
+            default:
+                return "'" + escapeGbaseString(text) + "'";
         }
-        return "'" + String.valueOf(raw).replace("'", "''") + "'";
+    }
+
+    /** GBase(MySQL 兼容)字符串转义：反斜杠、单引号与控制字符一并处理，防止闭合字面量注入 */
+    private String escapeGbaseString(String s) {
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '\'': sb.append("''"); break;
+                case '\0': sb.append("\\0"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\u001a': sb.append("\\Z"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     private void bindParam(CallableStatement cs, int index, Map<String, Object> param) throws SQLException {

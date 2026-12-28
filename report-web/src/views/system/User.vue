@@ -151,9 +151,10 @@ async function setStatus(row, status) {
   ElMessage.success(status === 0 ? '已停用，该用户将无法登录' : '已启用'); load(1)
 }
 async function initPassword(row) {
-  await ElMessageBox.confirm(`确认将用户「${row.realName}」的密码初始化为 1234qwer？`, '初始化密码', { type: 'warning' })
-  await request.post(`/system/user/${row.id}/init-password`)
-  ElMessage.success('密码已初始化为 1234qwer'); load(1)
+  await ElMessageBox.confirm(`确认将用户「${row.realName}」的密码重置为随机密码？重置后该用户首次登录需修改密码。`, '初始化密码', { type: 'warning' })
+  const res = await request.post(`/system/user/${row.id}/init-password`)
+  await ElMessageBox.alert(`新密码：${res.data}`, '密码已重置', { confirmButtonText: '知道了' })
+  load(1)
 }
 async function unlock(row) {
   await ElMessageBox.confirm(`确认解锁用户「${row.realName}」？`, '解锁账号', { type: 'warning' })

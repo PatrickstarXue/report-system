@@ -29,4 +29,7 @@ public class LoginResponse implements Serializable {
 
     /** 有效期（分钟） */
     private Long expireIn;
+
+    /** 是否必须修改密码（重置/初始化后的首次登录） */
+    private Boolean mustChangePassword;
 }

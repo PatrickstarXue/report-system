@@ -150,10 +150,10 @@
         </el-form-item>
         <el-form-item label="文件">
           <el-upload ref="uploadRef" :auto-upload="false" :limit="1" :on-change="onFileChange"
-            :on-exceed="onExceed" :file-list="fileList" style="width:100%">
+            :on-exceed="onExceed" :file-list="fileList" accept=".xls,.xlsx,.csv,.pdf,.xml,.zip" style="width:100%">
             <el-button size="small">选择文件</el-button>
             <template #tip>
-              <div class="el-upload__tip">单个文件不超过 100MB</div>
+              <div class="el-upload__tip">支持 xls / xlsx / csv / pdf / xml / zip，单个不超过 100MB</div>
             </template>
           </el-upload>
         </el-form-item>

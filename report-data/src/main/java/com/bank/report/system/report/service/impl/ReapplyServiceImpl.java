@@ -49,7 +49,9 @@ public class ReapplyServiceImpl implements ReapplyService {
 
     @Override
     public PageResult<ReapplyVO> page(ReapplyQuery query) {
-        Page<ReapplyVO> page = new Page<>(query.getPageNum(), query.getPageSize());
+        int pn = query.getPageNum() == null || query.getPageNum() < 1 ? 1 : query.getPageNum();
+        int ps = query.getPageSize() == null || query.getPageSize() < 1 ? 10 : Math.min(query.getPageSize(), 500);
+        Page<ReapplyVO> page = new Page<>(pn, ps);
         if (!StringUtils.hasText(query.getModuleId())) return PageResult.of(page);
 
         List<SysReportGeneration> gens = generationMapper.selectList(new QueryWrapper<SysReportGeneration>()
@@ -119,10 +121,10 @@ public class ReapplyServiceImpl implements ReapplyService {
             if (!match(vo, query)) continue;
             all.add(vo);
         }
-        int from = Math.max(0, (query.getPageNum() - 1) * query.getPageSize());
-        int to = Math.min(all.size(), from + query.getPageSize());
+        long from = Math.max(0L, (long) (pn - 1) * ps);
+        long to = Math.min((long) all.size(), from + ps);
         page.setTotal(all.size());
-        page.setRecords(from >= all.size() ? Collections.emptyList() : all.subList(from, to));
+        page.setRecords(from >= all.size() ? Collections.emptyList() : all.subList((int) from, (int) to));
         return PageResult.of(page);
     }
 

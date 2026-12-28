@@ -49,9 +49,25 @@ public class AuthServiceImpl implements AuthService {
     @Autowired
     private SecurityProperties securityProperties;
 
+    @Autowired
+    private com.bank.report.sys.service.LoginProtectionService loginProtectionService;
+
     @Override
     // 不能加事务：登录失败会抛业务异常，事务回滚会让失败计数与锁定时间无法落库
     public LoginResponse login(LoginRequest request, String ip, String userAgent) {
+        String username = request.getUsername() == null ? "" : request.getUsername();
+        // IP + 账号双维度限流，防止爆破与批量锁号
+        loginProtectionService.checkRateLimit(ip, username);
+        if (securityProperties.isCaptchaEnabled()) {
+            if (!StringUtils.hasText(request.getCaptchaId()) || !StringUtils.hasText(request.getCaptcha())) {
+                writeLoginLog(null, username, "LOGIN_FAIL", ip, userAgent, 0, "缺少验证码");
+                throw new BusinessException(ResultCode.PARAM_ERROR, "请输入验证码");
+            }
+            if (!loginProtectionService.verifyCaptcha(request.getCaptchaId(), request.getCaptcha())) {
+                writeLoginLog(null, username, "LOGIN_FAIL", ip, userAgent, 0, "验证码错误或已过期");
+                throw new BusinessException(ResultCode.CAPTCHA_INVALID);
+            }
+        }
         SysUser user = userMapper.selectOne(Wrappers.<SysUser>lambdaQuery()
                 .eq(SysUser::getUsername, request.getUsername()));
 
@@ -98,6 +114,7 @@ public class AuthServiceImpl implements AuthService {
         response.setRoles(loginUser.getRoles());
         response.setPermissions(loginUser.getPermissions());
         response.setExpireIn(securityProperties.getJwtExpireMinutes());
+        response.setMustChangePassword(user.getPasswordUpdateTime() == null);
         return response;
     }
 
@@ -218,17 +235,19 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void resetPassword(String userId) {
+    public String resetPassword(String userId) {
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ResultCode.DATA_NOT_FOUND);
         }
-        user.setPassword(PasswordUtil.encode("Admin@123456"));
-        user.setPasswordUpdateTime(LocalDateTime.now());
-        user.setLoginFailCount(0);
-        userMapper.updateById(user);
-        userMapper.update(Wrappers.<SysUser>lambdaUpdate()
+        String rawPassword = PasswordUtil.generateRandomPassword(12);
+        userMapper.update(null, Wrappers.<SysUser>lambdaUpdate()
                 .eq(SysUser::getId, user.getId())
+                .set(SysUser::getPassword, PasswordUtil.encode(rawPassword))
+                // 置空密码更新时间，下次登录强制修改密码
+                .set(SysUser::getPasswordUpdateTime, null)
+                .set(SysUser::getLoginFailCount, 0)
                 .set(SysUser::getLockedUntil, null));
+        return rawPassword;
     }
 }

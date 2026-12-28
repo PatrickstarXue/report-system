@@ -12,15 +12,19 @@
             <span v-if="report.last.syncTime" class="meta">最近同步 {{ report.last.syncTime }} · {{ report.last.rowCount }} 行</span>
           </div>
           <el-table :data="report.rows" border stripe size="small" v-loading="report.loading" height="560">
-            <el-table-column prop="MODULE_CODE" label="模块代码" width="130" show-overflow-tooltip />
-            <el-table-column prop="TABLE_NAME_EN" label="业务模块表英文名" width="180" show-overflow-tooltip />
-            <el-table-column prop="TABLE_NAME_CN" label="表中文名" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="FIELD_SEQ" label="字段序号" width="80" align="right" />
-            <el-table-column prop="FIELD_NAME_EN" label="字段英文名" width="160" show-overflow-tooltip />
-            <el-table-column prop="FIELD_NAME_CN" label="字段中文名" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="FIELD_TYPE" label="字段类型" width="140" show-overflow-tooltip />
-            <el-table-column prop="PRIMARY_KEY_FLG" label="主键" width="60" align="center" />
-            <el-table-column prop="NULLABLE_FLG" label="允许空值" width="80" align="center" />
+            <el-table-column v-for="c in reportCols" :key="c.prop" :prop="c.prop" :label="c.label"
+              :width="c.width" :min-width="c.minWidth" :align="c.align || 'left'" :header-align="c.align || 'left'" show-overflow-tooltip>
+              <template #header>
+                <ColFilter :sort-order="rptSort.field === c.prop ? rptSort.order : ''"
+                  :filtered="!!rptFilters[c.prop]" :selected="rptFilters[c.prop]"
+                  :load-values="() => loadColValues('report', c.prop)"
+                  @sort="o => changeSort('report', c.prop, o)"
+                  @filter="v => changeFilter('report', c.prop, v)"
+                  @reset="resetColumn('report', c.prop)">
+                  <span>{{ c.label }}</span>
+                </ColFilter>
+              </template>
+            </el-table-column>
           </el-table>
           <el-pagination style="margin-top:12px;justify-content:flex-end" layout="total,prev,pager,next" :total="report.total"
             v-model:current-page="report.pageNum" v-model:page-size="report.pageSize" @current-change="loadReport()" />
@@ -38,25 +42,19 @@
             <el-button size="small" type="primary" @click="openMap()">新增</el-button>
           </div>
           <el-table :data="map.rows" border stripe size="small" v-loading="map.loading" height="560">
-            <el-table-column prop="tag_code_from_tab" label="目标表名" width="140" show-overflow-tooltip />
-            <el-table-column prop="tag_code_tab_name" label="目标表中文名" width="150" show-overflow-tooltip />
-            <el-table-column prop="tag_code_column" label="目标表字段名" width="150" show-overflow-tooltip />
-            <el-table-column prop="tag_code_column_name" label="目标字段中文名" width="150" show-overflow-tooltip />
-            <el-table-column prop="tag_sys_id" label="所属系统" width="100" />
-            <el-table-column prop="tag_code_type_id" label="码值类型" width="140" show-overflow-tooltip />
-            <el-table-column prop="ds_code_id" label="集市标准码值" width="130" show-overflow-tooltip />
-            <el-table-column prop="ds_code_name" label="集市码值名称" width="150" show-overflow-tooltip />
-            <el-table-column prop="ds_code_from_tab" label="集市表名" width="130" show-overflow-tooltip />
-            <el-table-column prop="ds_code_type_id" label="集市码值类型" width="130" show-overflow-tooltip />
-            <el-table-column prop="ds_code_type_name" label="集市码值类型名称" width="160" show-overflow-tooltip />
-            <el-table-column prop="ds_parent_code_id" label="集市上级码值" width="120" show-overflow-tooltip />
-            <el-table-column prop="src_code_id" label="贴源码值" width="120" show-overflow-tooltip />
-            <el-table-column prop="src_code_name" label="贴源码值名称" width="160" show-overflow-tooltip />
-            <el-table-column prop="src_code_from_tab" label="贴源表名" width="130" show-overflow-tooltip />
-            <el-table-column prop="src_code_type_id" label="贴源码值类型" width="130" show-overflow-tooltip />
-            <el-table-column prop="src_code_type_name" label="贴源类型名称" width="140" show-overflow-tooltip />
-            <el-table-column prop="src_sys_id" label="贴源系统" width="100" />
-            <el-table-column prop="src_parent_code_id" label="贴源上级码值" width="120" show-overflow-tooltip />
+            <el-table-column v-for="c in mappingCols" :key="c.prop" :prop="c.prop" :label="c.label"
+              :width="c.width" show-overflow-tooltip>
+              <template #header>
+                <ColFilter :sort-order="mapSort.field === c.prop ? mapSort.order : ''"
+                  :filtered="!!mapFilters[c.prop]" :selected="mapFilters[c.prop]"
+                  :load-values="() => loadColValues('mapping', c.prop)"
+                  @sort="o => changeSort('mapping', c.prop, o)"
+                  @filter="v => changeFilter('mapping', c.prop, v)"
+                  @reset="resetColumn('mapping', c.prop)">
+                  <span>{{ c.label }}</span>
+                </ColFilter>
+              </template>
+            </el-table-column>
             <el-table-column label="操作" width="110" fixed="right" align="center">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openMap(row)">编辑</el-button>
@@ -93,10 +91,20 @@
             <el-tabs v-model="up.sheet" type="card" class="sheet-tabs" @tab-change="loadRows">
               <el-tab-pane v-for="s in up.sheets" :key="s.sheetName" :label="s.sheetName + ' (' + s.rowCount + ')'" :name="s.sheetName" />
             </el-tabs>
-            <el-table :data="up.rows" border stripe size="small" height="600" v-loading="up.loading">
+            <el-table :data="displayRows" border stripe size="small" height="600" v-loading="up.loading">
               <el-table-column prop="rowNo" label="#" width="56" align="right" />
-              <el-table-column v-for="col in upMaxCols" :key="col" :label="excelCol(col)" min-width="130" show-overflow-tooltip>
-                <template #default="{ row }">{{ (row.cells || [])[col - 1] || '' }}</template>
+              <el-table-column v-for="col in upMaxCols" :key="col" min-width="130" show-overflow-tooltip>
+                <template #header>
+                  <ColFilter :sort-order="colView.sortCol === col ? colView.sortOrder : ''"
+                    :filtered="!!colView.filters[col]" :selected="colView.filters[col]"
+                    :load-values="() => colValues(col)"
+                    @sort="o => setColSort(col, o)"
+                    @filter="v => setColFilter(col, v)"
+                    @reset="resetCol(col)">
+                    <span>{{ excelCol(col) }}</span>
+                  </ColFilter>
+                </template>
+                <template #default="{ row }">{{ cellText(row, col) }}</template>
               </el-table-column>
             </el-table>
           </template>
@@ -137,8 +145,83 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import ColFilter from '../../components/ColFilter.vue'
 
 const tab = ref('report')
+const reportCols = [
+  { prop: 'MODULE_CODE', label: '模块代码', width: 130 },
+  { prop: 'TABLE_NAME_EN', label: '业务模块表英文名', width: 180 },
+  { prop: 'TABLE_NAME_CN', label: '表中文名', minWidth: 160 },
+  { prop: 'FIELD_SEQ', label: '字段序号', width: 100, align: 'right' },
+  { prop: 'FIELD_NAME_EN', label: '字段英文名', width: 160 },
+  { prop: 'FIELD_NAME_CN', label: '字段中文名', minWidth: 150 },
+  { prop: 'FIELD_TYPE', label: '字段类型', width: 140 },
+  { prop: 'PRIMARY_KEY_FLG', label: '主键', width: 80, align: 'center' },
+  { prop: 'NULLABLE_FLG', label: '允许空值', width: 104, align: 'center' }
+]
+const mappingCols = [
+  { prop: 'tag_code_from_tab', label: '目标表名', width: 140 },
+  { prop: 'tag_code_tab_name', label: '目标表中文名', width: 150 },
+  { prop: 'tag_code_column', label: '目标表字段名', width: 150 },
+  { prop: 'tag_code_column_name', label: '目标字段中文名', width: 150 },
+  { prop: 'tag_sys_id', label: '所属系统', width: 116 },
+  { prop: 'tag_code_type_id', label: '码值类型', width: 142 },
+  { prop: 'ds_code_id', label: '集市标准码值', width: 130 },
+  { prop: 'ds_code_name', label: '集市码值名称', width: 168 },
+  { prop: 'ds_code_from_tab', label: '集市表名', width: 130 },
+  { prop: 'ds_code_type_id', label: '集市码值类型', width: 146 },
+  { prop: 'ds_code_type_name', label: '集市码值类型名称', width: 174 },
+  { prop: 'ds_parent_code_id', label: '集市上级码值', width: 142 },
+  { prop: 'src_code_id', label: '贴源码值', width: 120 },
+  { prop: 'src_code_name', label: '贴源码值名称', width: 168 },
+  { prop: 'src_code_from_tab', label: '贴源表名', width: 130 },
+  { prop: 'src_code_type_id', label: '贴源码值类型', width: 146 },
+  { prop: 'src_code_type_name', label: '贴源类型名称', width: 150 },
+  { prop: 'src_sys_id', label: '贴源系统', width: 116 },
+  { prop: 'src_parent_code_id', label: '贴源上级码值', width: 142 }
+]
+const rptSort = reactive({ field: '', order: '' })
+const rptFilters = reactive({})
+const mapSort = reactive({ field: '', order: '' })
+const mapFilters = reactive({})
+
+function colFilterParam(filters) {
+  const active = Object.keys(filters).map(field => ({ field, values: filters[field] }))
+  return active.length ? JSON.stringify(active) : undefined
+}
+async function loadColValues(kind, field) {
+  if (kind === 'report') {
+    const res = await request.get('/system/dict-data/report/column-values', {
+      params: { field, keyword: report.keyword || undefined }
+    })
+    return res.data || []
+  }
+  const res = await request.get('/system/dict-data/mapping/column-values', {
+    params: { field, keyword: map.keyword || undefined, tagSysId: map.tagSysId || undefined, codeType: map.codeType || undefined }
+  })
+  return res.data || []
+}
+function changeSort(kind, field, order) {
+  const s = kind === 'report' ? rptSort : mapSort
+  if (order) { s.field = field; s.order = order } else { s.field = ''; s.order = '' }
+  if (kind === 'report') loadReport(1); else loadMap(1)
+}
+function changeFilter(kind, field, values) {
+  const f = kind === 'report' ? rptFilters : mapFilters
+  if (values && values.length) f[field] = values.slice(); else delete f[field]
+  if (kind === 'report') loadReport(1); else loadMap(1)
+}
+function resetColumn(kind, field) {
+  const s = kind === 'report' ? rptSort : mapSort
+  const f = kind === 'report' ? rptFilters : mapFilters
+  delete f[field]
+  if (s.field === field) { s.field = ''; s.order = '' }
+  if (kind === 'report') loadReport(1); else loadMap(1)
+}
+function clearReportColumns() {
+  Object.keys(rptFilters).forEach(k => delete rptFilters[k])
+  rptSort.field = ''; rptSort.order = ''
+}
 
 const report = reactive({
   keyword: '', rows: [], total: 0, pageNum: 1, pageSize: 20,
@@ -149,7 +232,11 @@ async function loadReport(p) {
   report.loading = true
   try {
     const res = await request.get('/system/dict-data/report/page', {
-      params: { pageNum: report.pageNum, pageSize: report.pageSize, keyword: report.keyword || undefined }
+      params: {
+        pageNum: report.pageNum, pageSize: report.pageSize, keyword: report.keyword || undefined,
+        filters: colFilterParam(rptFilters),
+        sortField: rptSort.field || undefined, sortOrder: rptSort.order || undefined
+      }
     })
     report.rows = res.data.records; report.total = res.data.total
   } finally { report.loading = false }
@@ -162,7 +249,7 @@ async function syncReport() {
   try {
     const n = await request.post('/system/dict-data/report/sync')
     ElMessage.success(`已同步 ${n.data} 行`)
-    report.keyword = ''; loadReport(1); loadLastSync()
+    report.keyword = ''; clearReportColumns(); loadReport(1); loadLastSync()
   } finally { report.syncing = false }
 }
 async function exportReport() {
@@ -187,8 +274,12 @@ async function loadMap(p) {
   map.loading = true
   try {
     const res = await request.get('/system/dict-data/mapping/page', {
-      params: { pageNum: map.pageNum, pageSize: map.pageSize, keyword: map.keyword || undefined,
-        tagSysId: map.tagSysId || undefined, codeType: map.codeType || undefined }
+      params: {
+        pageNum: map.pageNum, pageSize: map.pageSize, keyword: map.keyword || undefined,
+        tagSysId: map.tagSysId || undefined, codeType: map.codeType || undefined,
+        filters: colFilterParam(mapFilters),
+        sortField: mapSort.field || undefined, sortOrder: mapSort.order || undefined
+      }
     })
     map.rows = res.data.records; map.total = res.data.total
   } finally { map.loading = false }
@@ -219,6 +310,58 @@ const upMaxCols = computed(() => {
   return Math.min(Math.max(max, 1), 30)
 })
 const excelCol = n => { let s = ''; while (n > 0) { n--; s = String.fromCharCode(65 + n % 26) + s; n = Math.floor(n / 26) } return s }
+
+// —— Excel 列筛选 / 排序（前端对已加载 ≤500 行生效）——
+const colView = reactive({ sortCol: 0, sortOrder: '', filters: {} })
+const cellText = (row, col) => {
+  const v = (row.cells || [])[col - 1]
+  return v === null || v === undefined ? '' : String(v)
+}
+const compareCell = (a, b) => {
+  if (a === '' || b === '') return a === b ? 0 : (a === '' ? 1 : -1)
+  const na = Number(a), nb = Number(b)
+  if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb
+  return a.localeCompare(b, 'zh-CN', { numeric: true })
+}
+const colValues = col => {
+  const set = new Set()
+  up.rows.forEach(r => set.add(cellText(r, col)))
+  return [...set].sort(compareCell)
+}
+const displayRows = computed(() => {
+  const active = Object.entries(colView.filters)
+  let rows = up.rows
+  if (active.length) {
+    rows = rows.filter(row => active.every(([c, sel]) => sel.includes(cellText(row, Number(c)))))
+  }
+  const sc = colView.sortCol, so = colView.sortOrder
+  if (!sc || !so) return rows
+  return rows.slice().sort((a, b) => {
+    const av = cellText(a, sc), bv = cellText(b, sc)
+    if (av === '' || bv === '') return av === bv ? 0 : (av === '' ? 1 : -1)
+    const d = compareCell(av, bv)
+    return so === 'asc' ? d : -d
+  })
+})
+function resetColView() {
+  colView.sortCol = 0; colView.sortOrder = ''
+  colView.filters = {}
+}
+function setColSort(col, order) {
+  if (!order) {
+    if (colView.sortCol === col) { colView.sortCol = 0; colView.sortOrder = '' }
+    return
+  }
+  colView.sortCol = col; colView.sortOrder = order
+}
+function setColFilter(col, values) {
+  if (values && values.length) colView.filters[col] = values.slice()
+  else delete colView.filters[col]
+}
+function resetCol(col) {
+  delete colView.filters[col]
+  if (colView.sortCol === col) { colView.sortCol = 0; colView.sortOrder = '' }
+}
 function onUpChange(file) { upFile.value = file.raw; up.error = '' }
 async function loadAllFiles() {
   try { up.allFiles = (await request.get('/system/dict-data/upstream/files')).data || [] } catch { up.allFiles = [] }
@@ -253,6 +396,7 @@ async function doUpload() {
 async function loadRows() {
   if (!up.fileId || !up.sheet) return
   up.loading = true
+  resetColView()
   try {
     up.rows = (await request.get('/system/dict-data/upstream/rows', {
       params: { fileId: up.fileId, sheetName: up.sheet, limit: 500 }
