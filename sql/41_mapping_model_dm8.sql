@@ -1,10 +1,10 @@
 -- ============================================================
--- 映射字典补「目标表码值 / 报表名称」两字段（置于字段1、2位）并导入报表模型映射
+-- 映射字典补「目标表码值 / 目标表码值名称」两字段（置于字段1、2位）并导入报表模型映射
 -- 库：DM8  REPORT_SYS   schema：RSFITOPR
--- 字段1：TARGET_CODE_ID   目标表码值 = 报表名称文本（如 Z01 申报主体基本情况表）
--- 字段2：TARGET_CODE_NAME 报表名称   = 报表名称文本（如 Z01 申报主体基本情况表）
+-- 字段1：TARGET_CODE_ID   目标表码值     = 报表名称文本（如 Z01 申报主体基本情况表）
+-- 字段2：TARGET_CODE_NAME 目标表码值名称 = 字面值「报表名称」
 -- 贴源码值     SRC_CODE_ID   = 报表模型 ID（如 FALZ01MWYAZM6E0P8KHBAGC9EK000000）
--- 报表模型 ID  SRC_CODE_NAME = 报表模型 ID（如 FALZ01MWYAZM6E0P8KHBAGC9EK000000）
+-- 贴源码值名称 SRC_CODE_NAME = 字面值「报表模型 ID」
 -- 幂等：仅当两列尚未位于字段1、2位（COLUMN_ID 2/3）时重建表并与原表数据全量迁移、
 --       重建四个 schema 同义词；随后幂等导入 37 条报表模型映射。
 -- ============================================================
@@ -69,21 +69,24 @@ END;
 
 COMMENT ON TABLE SYS_CODE_MAPPING IS '映射字典：目标表/集市/贴源三层码值映射';
 COMMENT ON COLUMN SYS_CODE_MAPPING.TARGET_CODE_ID IS '目标表码值：报表名称';
-COMMENT ON COLUMN SYS_CODE_MAPPING.TARGET_CODE_NAME IS '报表名称';
+COMMENT ON COLUMN SYS_CODE_MAPPING.TARGET_CODE_NAME IS '目标表码值名称：报表名称';
 COMMENT ON COLUMN SYS_CODE_MAPPING.SRC_CODE_ID IS '贴源码值：报表模型ID';
-COMMENT ON COLUMN SYS_CODE_MAPPING.SRC_CODE_NAME IS '报表模型 ID';
+COMMENT ON COLUMN SYS_CODE_MAPPING.SRC_CODE_NAME IS '贴源码值名称：报表模型 ID';
 
 -- 幂等导入：以报表模型ID为主键，每条模型一行
+-- 目标表码值=报表名称文本，目标表码值名称=字面值「报表名称」；
+-- 贴源码值=报表模型ID，贴源码值名称=字面值「报表模型 ID」
 INSERT INTO SYS_CODE_MAPPING (ID, TARGET_CODE_ID, TARGET_CODE_NAME, SRC_CODE_ID, SRC_CODE_NAME, CREATE_TIME, DELETED)
-SELECT M.ID, M.MODEL_NAME, M.MODEL_NAME, M.ID, M.ID, SYSDATE, 0
+SELECT M.ID, M.MODEL_NAME, '报表名称', M.ID, '报表模型 ID', SYSDATE, 0
 FROM SYS_META_MODEL M
 WHERE M.DELETED = 0
   AND NOT EXISTS (SELECT 1 FROM SYS_CODE_MAPPING C WHERE C.ID = M.ID);
--- 兜底：已存在但目标码值为空的记录补写入报表名称
+-- 兜底：已存在但目标码值为空的记录补写入报表名称，并规范两个名称列为字面值
 UPDATE SYS_CODE_MAPPING C
 SET TARGET_CODE_ID = (SELECT M.MODEL_NAME FROM SYS_META_MODEL M WHERE M.ID = C.ID),
-    TARGET_CODE_NAME = (SELECT M.MODEL_NAME FROM SYS_META_MODEL M WHERE M.ID = C.ID)
+    TARGET_CODE_NAME = '报表名称',
+    SRC_CODE_NAME = '报表模型 ID'
 WHERE C.DELETED = 0
   AND EXISTS (SELECT 1 FROM SYS_META_MODEL M WHERE M.ID = C.ID AND M.DELETED = 0)
-  AND (C.TARGET_CODE_ID IS NULL OR C.TARGET_CODE_NAME IS NULL);
+  AND (C.TARGET_CODE_ID IS NULL OR C.TARGET_CODE_NAME IS NULL OR C.SRC_CODE_NAME IS NULL);
 COMMIT;

@@ -116,7 +116,7 @@
       <el-form :model="map.form" label-width="130px" size="small">
         <el-row :gutter="12">
           <el-col :span="12"><el-form-item label="目标表码值"><el-input v-model="map.form.target_code_id" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="报表名称"><el-input v-model="map.form.target_code_name" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="目标表码值名称"><el-input v-model="map.form.target_code_name" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="目标表名"><el-input v-model="map.form.tag_code_from_tab" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="目标表中文名"><el-input v-model="map.form.tag_code_tab_name" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="目标表字段名"><el-input v-model="map.form.tag_code_column" /></el-form-item></el-col>
@@ -130,7 +130,7 @@
           <el-col :span="12"><el-form-item label="集市码值类型名称"><el-input v-model="map.form.ds_code_type_name" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="集市上级码值"><el-input v-model="map.form.ds_parent_code_id" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="贴源码值"><el-input v-model="map.form.src_code_id" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="报表模型 ID"><el-input v-model="map.form.src_code_name" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="贴源码值名称"><el-input v-model="map.form.src_code_name" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="贴源表名"><el-input v-model="map.form.src_code_from_tab" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="贴源码值类型代码"><el-input v-model="map.form.src_code_type_id" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="贴源类型名称"><el-input v-model="map.form.src_code_type_name" /></el-form-item></el-col>
@@ -163,7 +163,7 @@ const reportCols = [
 ]
 const mappingCols = [
   { prop: 'target_code_id', label: '目标表码值', width: 240 },
-  { prop: 'target_code_name', label: '报表名称', width: 240 },
+  { prop: 'target_code_name', label: '目标表码值名称', width: 160 },
   { prop: 'tag_code_from_tab', label: '目标表名', width: 140 },
   { prop: 'tag_code_tab_name', label: '目标表中文名', width: 150 },
   { prop: 'tag_code_column', label: '目标表字段名', width: 150 },
@@ -177,7 +177,7 @@ const mappingCols = [
   { prop: 'ds_code_type_name', label: '集市码值类型名称', width: 174 },
   { prop: 'ds_parent_code_id', label: '集市上级码值', width: 142 },
   { prop: 'src_code_id', label: '贴源码值', width: 280 },
-  { prop: 'src_code_name', label: '报表模型 ID', width: 280 },
+  { prop: 'src_code_name', label: '贴源码值名称', width: 130 },
   { prop: 'src_code_from_tab', label: '贴源表名', width: 130 },
   { prop: 'src_code_type_id', label: '贴源码值类型', width: 146 },
   { prop: 'src_code_type_name', label: '贴源类型名称', width: 150 },
