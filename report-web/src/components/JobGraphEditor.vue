@@ -61,7 +61,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 
-const NODE_W = 176, NODE_H = 58
+const NODE_W = 260, NODE_H = 64
 const props = defineProps({
   modelValue: { type: String, default: '' },
   jobs: { type: Array, default: () => [] },
@@ -260,8 +260,9 @@ onBeforeUnmount(() => {
 .palette-item { border: 1px solid var(--wb-line); border-radius: var(--wb-radius); padding: 7px 9px; cursor: grab; background: var(--wb-bg); }
 .palette-item:hover { border-color: var(--wb-brand); }
 .palette-name { font-size: 12px; font-weight: 600; color: var(--wb-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-meta, .node-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--wb-ink-3); margin-top: 3px; }
-.palette-type { font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--wb-brand-soft, rgba(59,130,246,.12)); color: var(--wb-brand); font-weight: 600; }
+.palette-meta, .node-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--wb-ink-3); margin-top: 3px; white-space: nowrap; flex-wrap: nowrap; min-width: 0; }
+.node-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.palette-type { flex-shrink: 0; font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--wb-brand-soft, rgba(59,130,246,.12)); color: var(--wb-brand); font-weight: 600; }
 .palette-type.is-java { background: rgba(217,119,6,.14); color: #b45309; }
 .palette-empty { font-size: 12px; color: var(--wb-ink-3); text-align: center; padding: 20px 0; }
 .graph-canvas {
@@ -275,7 +276,7 @@ onBeforeUnmount(() => {
 .edge-line:hover { stroke-width: 3; opacity: 1; }
 .edge-temp { fill: none; stroke: var(--wb-brand); stroke-width: 1.6; stroke-dasharray: 5 4; }
 .graph-node {
-  position: absolute; width: 176px; height: 58px; border: 1px solid var(--wb-line);
+  position: absolute; width: 260px; height: 64px; border: 1px solid var(--wb-line);
   border-radius: var(--wb-radius); background: var(--wb-surface); box-shadow: var(--wb-shadow);
   cursor: move; user-select: none; display: flex; align-items: center;
 }
