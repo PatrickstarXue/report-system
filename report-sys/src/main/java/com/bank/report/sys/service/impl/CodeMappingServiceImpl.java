@@ -22,8 +22,9 @@ import java.util.UUID;
 @Service
 public class CodeMappingServiceImpl implements CodeMappingService {
 
-    /** 与建表字段一一对应（不含公共字段） */
+    /** 与建表字段一一对应（不含公共字段）；前两位为目标表码值/名称 */
     private static final List<String> FIELDS = Arrays.asList(
+            "TARGET_CODE_ID", "TARGET_CODE_NAME",
             "TAG_CODE_FROM_TAB", "TAG_CODE_TAB_NAME", "TAG_CODE_COLUMN", "TAG_CODE_COLUMN_NAME",
             "TAG_SYS_ID", "TAG_CODE_TYPE_ID", "DS_CODE_ID", "DS_CODE_NAME", "DS_CODE_FROM_TAB",
             "DS_CODE_TYPE_ID", "DS_CODE_TYPE_NAME", "DS_PARENT_CODE_ID", "SRC_CODE_ID", "SRC_CODE_NAME",
@@ -72,10 +73,10 @@ public class CodeMappingServiceImpl implements CodeMappingService {
     private void appendBaseFilters(StringBuilder where, List<Object> args, String keyword,
                                    String tagSysId, String codeType) {
         if (StringUtils.hasText(keyword)) {
-            where.append(" AND (TAG_CODE_FROM_TAB LIKE ? OR TAG_CODE_TAB_NAME LIKE ? OR TAG_CODE_COLUMN LIKE ?"
-                    + " OR DS_CODE_ID LIKE ? OR SRC_CODE_ID LIKE ?) ");
+            where.append(" AND (TARGET_CODE_ID LIKE ? OR TARGET_CODE_NAME LIKE ? OR TAG_CODE_FROM_TAB LIKE ?"
+                    + " OR TAG_CODE_TAB_NAME LIKE ? OR TAG_CODE_COLUMN LIKE ? OR DS_CODE_ID LIKE ? OR SRC_CODE_ID LIKE ?) ");
             String kw = "%" + keyword.trim() + "%";
-            for (int i = 0; i < 5; i++) args.add(kw);
+            for (int i = 0; i < 7; i++) args.add(kw);
         }
         if (StringUtils.hasText(tagSysId)) {
             where.append(" AND TAG_SYS_ID = ? "); args.add(tagSysId.trim());

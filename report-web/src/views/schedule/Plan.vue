@@ -168,12 +168,24 @@ function openEdit(row) {
 function openView(row) { viewRow.value = row; viewDialog.value = true }
 async function save() {
   await formRef.value.validate()
+  try {
+    await ElMessageBox.confirm(
+      form.id ? `确认保存对计划「${form.planName}」的修改？` : `确认新增计划「${form.planName}」？`,
+      '保存确认', { type: 'info', confirmButtonText: '确定保存', cancelButtonText: '取消' }
+    )
+  } catch { return }
   await request.post('/schedule/plan', form)
   ElMessage.success('保存成功')
   dialog.value = false
   load()
 }
 async function execute(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认立即执行计划「${row.planName}」？将按编排触发其全部作业运行。`,
+      '执行确认', { type: 'warning', confirmButtonText: '确认执行', cancelButtonText: '取消' }
+    )
+  } catch { return }
   executingId.value = row.id
   try {
     await request.post(`/schedule/plan/${row.id}/execute`)

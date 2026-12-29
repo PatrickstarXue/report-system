@@ -309,6 +309,12 @@ function openEdit(row) {
 function openView(row) { viewRow.value = row; viewParams.value = parseParams(row.paramDef); viewDialog.value = true }
 async function save() {
   await formRef.value.validate()
+  try {
+    await ElMessageBox.confirm(
+      form.id ? `确认保存对作业「${form.jobName}」的修改？` : `确认新增作业「${form.jobName}」？`,
+      '保存确认', { type: 'info', confirmButtonText: '确定保存', cancelButtonText: '取消' }
+    )
+  } catch { return }
   form.paramDef = JSON.stringify(paramRows.value.filter(p => p.name))
   await request.post('/schedule/job', form)
   ElMessage.success('保存成功')
@@ -338,6 +344,12 @@ function fillExecTemplate() {
   ElMessage.success('已填充参数模板，请填写本次执行的值')
 }
 async function confirmExecute() {
+  try {
+    await ElMessageBox.confirm(
+      `确认立即执行作业「${execRow.value.jobName}」？将触发一次${execRow.value.jobType === 'JAVA' ? '校验/接口' : '存储过程'}运行。`,
+      '执行确认', { type: 'warning', confirmButtonText: '确认执行', cancelButtonText: '取消' }
+    )
+  } catch { return }
   executingId.value = execRow.value.id
   try {
     const paramDef = JSON.stringify(execParams.value.filter(p => p.name && String(p.name).trim()))
