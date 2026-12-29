@@ -26,6 +26,8 @@ public interface JobService extends IService<SysJob> {
 
     String execute(String jobId);
 
+    String execute(String jobId, String paramOverride);
+
     String execute(String jobId, String planId, String triggerType);
 
     String execute(String jobId, String planId, String triggerType, String runId, String period);

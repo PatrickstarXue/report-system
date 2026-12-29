@@ -83,8 +83,10 @@ public class JobController {
     @PostMapping("/{id}/execute")
     @RequirePermission("schedule:job:execute")
     @AuditLog(module = "数据调度", operation = "手动执行作业", type = "OTHER")
-    public Result<String> execute(@PathVariable("id") String id) {
-        return Result.ok(jobService.execute(id));
+    public Result<String> execute(@PathVariable("id") String id,
+                                  @RequestBody(required = false) Map<String, Object> body) {
+        String paramDef = body == null ? null : (String) body.get("paramDef");
+        return Result.ok(jobService.execute(id, paramDef));
     }
 
     @GetMapping("/{id}/executions")

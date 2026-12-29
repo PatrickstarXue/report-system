@@ -71,7 +71,7 @@
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :loading="executingId === row.id" @click="execute(row)">执行</el-button>
+            <el-button link type="primary" :loading="executingId === row.id" @click="openExecute(row)">执行</el-button>
             <el-button link type="primary" @click="openView(row)">查看</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
@@ -175,6 +175,44 @@
         <el-button type="primary" @click="openEdit(viewRow)">编辑</el-button>
       </template>
     </el-dialog>
+
+    <!-- 执行（临时输入参数） -->
+    <el-dialog v-model="execDialog" :title="`执行作业 · ${execRow.jobName || ''}`" width="720px" destroy-on-close>
+      <div class="exec-meta">
+        <span>类型：<el-tag :type="execRow.jobType === 'JAVA' ? 'warning' : 'primary'" size="small" effect="light">{{ execRow.jobType || 'PROC' }}</el-tag></span>
+        <span>{{ execRow.jobType === 'JAVA' ? 'JAVA 接口' : '存储过程' }}：<code>{{ execRow.jobType === 'JAVA' ? execRow.javaCode : execRow.procName }}</code></span>
+      </div>
+      <div v-if="execSchema.length" class="param-schema">
+        <div class="schema-title">参数说明</div>
+        <div v-for="p in execSchema" :key="p.name" class="schema-line">
+          <code>{{ p.name }}</code>
+          <el-tag v-if="p.required === '是'" size="small" type="danger" effect="plain">必填</el-tag>
+          <span>{{ p.desc }}</span>
+          <span v-if="p.example" class="schema-example">例：{{ p.example }}</span>
+        </div>
+      </div>
+      <div class="detail-sub">本次执行参数</div>
+      <el-table :data="execParams" border size="small">
+        <el-table-column label="参数名" min-width="160">
+          <template #default="{ row }"><el-input v-model="row.name" size="small" placeholder="如 period" /></template>
+        </el-table-column>
+        <el-table-column label="值" min-width="240">
+          <template #default="{ row }"><el-input v-model="row.value" size="small" placeholder="输入本次执行的值" /></template>
+        </el-table-column>
+        <el-table-column width="60" align="center">
+          <template #default="{ row }"><el-button link type="danger" @click="execParams.splice(execParams.indexOf(row), 1)">删</el-button></template>
+        </el-table-column>
+      </el-table>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+        <el-button size="small" @click="execParams.push({ name: '', type: 'VARCHAR', value: '' })">添加参数</el-button>
+        <el-button v-if="execSchema.length" size="small" type="primary" plain @click="fillExecTemplate">填充参数模板</el-button>
+      </div>
+      <div class="tip">本次填写的参数仅用于当前这一次执行，不会修改作业定义。作为计划作业运行时会自动注入运行期次 period。</div>
+      <template #footer>
+        <el-button @click="execDialog = false">取消</el-button>
+        <el-button type="primary" :loading="executingId === execRow.id" @click="confirmExecute">立即执行</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -201,8 +239,13 @@ const rules = computed(() => ({
     : { procName: [{ required: true, message: '请输入存储过程名', trigger: 'blur' }] })
 }))
 const viewDialog = ref(false), viewRow = ref({}), viewParams = ref([])
+const execDialog = ref(false), execRow = ref({}), execParams = ref([])
 const categoryNames = computed(() => categories.value.map(c => c.name))
 const currentHandler = computed(() => handlers.value.find(h => h.code === form.javaCode))
+const execSchema = computed(() => {
+  const h = handlers.value.find(x => x.code === execRow.value?.javaCode)
+  return h?.params || []
+})
 const formatTime = v => v ? String(v).replace('T', ' ').slice(0, 19) : '—'
 const parseParams = def => { try { return def ? JSON.parse(def) : [] } catch { return [] } }
 const paramSummary = row => {
@@ -278,11 +321,29 @@ async function remove(row) {
   ElMessage.success('删除成功')
   loadMeta(); load()
 }
-async function execute(row) {
-  executingId.value = row.id
+function openExecute(row) {
+  execRow.value = row
+  execParams.value = parseParams(row.paramDef).map(p => ({ ...p }))
+  const p = execParams.value.find(x => x.name === 'period')
+  if (p && !p.value) {
+    const d = new Date()
+    p.value = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0')
+  }
+  execDialog.value = true
+}
+function fillExecTemplate() {
+  const ps = execSchema.value
+  if (!ps.length) return
+  execParams.value = ps.map(p => ({ name: p.name, type: 'VARCHAR', value: '' }))
+  ElMessage.success('已填充参数模板，请填写本次执行的值')
+}
+async function confirmExecute() {
+  executingId.value = execRow.value.id
   try {
-    await request.post(`/schedule/job/${row.id}/execute`)
+    const paramDef = JSON.stringify(execParams.value.filter(p => p.name && String(p.name).trim()))
+    await request.post(`/schedule/job/${execRow.value.id}/execute`, { paramDef })
     ElMessage.success('作业执行成功')
+    execDialog.value = false
   } catch (e) {
     ElMessage.error(e?.message || '作业执行失败')
   } finally { executingId.value = '' }
@@ -320,4 +381,7 @@ onMounted(async () => { await loadMeta(); load() })
 .schema-line code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; color: var(--wb-brand); background: var(--wb-brand-soft, var(--wb-bg)); padding: 1px 6px; border-radius: 4px; }
 .schema-example { color: var(--wb-ink-3); opacity: .85; }
 .detail-sub { font-size: 13px; font-weight: 600; margin: 14px 0 8px; color: var(--wb-ink); }
+.exec-meta { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 12px; color: var(--wb-ink-3); margin-bottom: 6px; }
+.exec-meta code { font-family: ui-monospace, SFMono-Regular, monospace; color: var(--wb-brand); background: var(--wb-brand-soft, var(--wb-bg)); padding: 1px 6px; border-radius: 4px; }
+.schema-title { font-size: 12px; font-weight: 600; color: var(--wb-ink); margin-bottom: 4px; }
 </style>

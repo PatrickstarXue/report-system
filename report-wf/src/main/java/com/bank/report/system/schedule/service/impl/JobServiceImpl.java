@@ -171,7 +171,12 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
 
     @Override
     public String execute(String jobId) {
-        return execute(jobId, null, TRIGGER_MANUAL);
+        return execute(jobId, (String) null);
+    }
+
+    @Override
+    public String execute(String jobId, String paramOverride) {
+        return execute(jobId, null, TRIGGER_MANUAL, null, null, paramOverride);
     }
 
     @Override
@@ -181,6 +186,10 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
 
     @Override
     public String execute(String jobId, String planId, String triggerType, String runId, String period) {
+        return execute(jobId, planId, triggerType, runId, period, null);
+    }
+
+    private String execute(String jobId, String planId, String triggerType, String runId, String period, String paramOverride) {
         SysJob job = getById(jobId);
         if (job == null) throw new BusinessException(ResultCode.DATA_NOT_FOUND, "作业不存在");
         if (!Integer.valueOf(1).equals(job.getStatus())) {
@@ -205,11 +214,12 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         execution.setOperatorName(user == null ? "SYSTEM" : user.getRealName());
         executionMapper.insert(execution);
 
+        String effectiveParamDef = StringUtils.hasText(paramOverride) ? paramOverride : job.getParamDef();
         try {
             if ("JAVA".equals(jobType)) {
-                callJavaHandler(job.getJavaCode(), job.getParamDef(), period);
+                callJavaHandler(job.getJavaCode(), effectiveParamDef, period);
             } else {
-                callProcedure(job.getProcName(), job.getParamDef(), job.getDbType(), period);
+                callProcedure(job.getProcName(), effectiveParamDef, job.getDbType(), period);
             }
             finish(execution, STATUS_SUCCESS, "执行成功", start);
             return execution.getId();
