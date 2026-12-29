@@ -17,6 +17,8 @@ public class JobGraph {
         private String jobId;
         private Integer x;
         private Integer y;
+        /** 节点级参数覆盖（JSON 数组），为空时沿用作业定义 paramDef */
+        private String paramDef;
     }
 
     @Data

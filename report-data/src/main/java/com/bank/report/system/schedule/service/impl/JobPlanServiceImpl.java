@@ -273,7 +273,7 @@ public class JobPlanServiceImpl extends ServiceImpl<SysJobPlanMapper, SysJobPlan
                     SysJob job = jobMap.get(node.getJobId());
                     String name = job == null ? node.getJobId() : job.getJobName();
                     try {
-                        jobService.execute(node.getJobId(), plan.getId(), triggerType, run.getId(), period);
+                        jobService.execute(node.getJobId(), plan.getId(), triggerType, run.getId(), period, node.getParamDef());
                         done.incrementAndGet();
                     } catch (Exception e) {
                         errors.add(name + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()));

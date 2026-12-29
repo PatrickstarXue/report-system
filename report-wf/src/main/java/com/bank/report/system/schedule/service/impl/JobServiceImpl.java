@@ -189,7 +189,8 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         return execute(jobId, planId, triggerType, runId, period, null);
     }
 
-    private String execute(String jobId, String planId, String triggerType, String runId, String period, String paramOverride) {
+    @Override
+    public String execute(String jobId, String planId, String triggerType, String runId, String period, String paramOverride) {
         SysJob job = getById(jobId);
         if (job == null) throw new BusinessException(ResultCode.DATA_NOT_FOUND, "作业不存在");
         if (!Integer.valueOf(1).equals(job.getStatus())) {

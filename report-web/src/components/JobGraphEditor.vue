@@ -47,6 +47,8 @@
           </div>
           <span class="port port-in" @mousedown.stop title="输入端口" />
           <span class="port port-out" @mousedown.stop="onPortMouseDown($event, n)" title="拖出连线到下游作业" />
+          <button type="button" class="node-param" :class="{ 'has-param': !!n.paramDef }"
+                  @mousedown.stop @click.stop="openNodeParam(n)" :title="paramTooltip(n)">参数</button>
           <button v-if="!readonly" type="button" class="node-del" @mousedown.stop @click.stop="removeNode(n.id)" title="移除节点">×</button>
         </div>
         <div v-if="!nodes.length" class="canvas-empty">
@@ -55,11 +57,59 @@
         </div>
       </div>
     </div>
+
+    <!-- 节点参数配置 -->
+    <el-dialog v-model="paramDialog" :title="`节点参数 · ${paramNodeJob?.jobName || ''}`" width="700px"
+               append-to-body destroy-on-close>
+      <div class="np-meta">
+        <span>类型：<el-tag :type="paramNodeJob?.jobType === 'JAVA' ? 'warning' : 'primary'" size="small" effect="light">{{ paramNodeJob?.jobType || 'PROC' }}</el-tag></span>
+        <span>{{ paramNodeJob?.jobType === 'JAVA' ? 'JAVA 接口' : '存储过程' }}：<code>{{ paramNodeJob?.jobType === 'JAVA' ? paramNodeJob?.javaCode : paramNodeJob?.procName }}</code></span>
+      </div>
+      <div v-if="npSchema.length" class="np-schema">
+        <div class="np-schema-title">参数说明</div>
+        <div v-for="p in npSchema" :key="p.name" class="np-schema-line">
+          <code>{{ p.name }}</code>
+          <el-tag v-if="p.required === '是'" size="small" type="danger" effect="plain">必填</el-tag>
+          <span>{{ p.desc }}</span>
+          <span v-if="p.example" class="np-schema-example">例：{{ p.example }}</span>
+        </div>
+      </div>
+      <div class="np-sub">节点运行参数</div>
+      <el-table :data="npRows" border size="small">
+        <el-table-column label="参数名" min-width="160">
+          <template #default="{ row }"><el-input v-model="row.name" size="small" :disabled="readonly" placeholder="如 modelIds" /></template>
+        </el-table-column>
+        <el-table-column v-if="paramNodeJob?.jobType !== 'JAVA'" label="类型" width="130">
+          <template #default="{ row }">
+            <el-select v-model="row.type" size="small" :disabled="readonly">
+              <el-option v-for="t in paramTypes" :key="t" :label="t" :value="t" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="值" min-width="220">
+          <template #default="{ row }"><el-input v-model="row.value" size="small" :disabled="readonly" placeholder="输入该节点运行时的值" /></template>
+        </el-table-column>
+        <el-table-column v-if="!readonly" width="60" align="center">
+          <template #default="{ row }"><el-button link type="danger" @click="npRows.splice(npRows.indexOf(row), 1)">删</el-button></template>
+        </el-table-column>
+      </el-table>
+      <div v-if="!readonly" style="margin-top:8px;display:flex;gap:8px;align-items:center">
+        <el-button size="small" @click="npRows.push({ name: '', type: 'VARCHAR', value: '' })">添加参数</el-button>
+        <el-button size="small" type="primary" plain @click="fillNodeTemplate">填充作业参数模板</el-button>
+        <el-button size="small" @click="npRows = []">清空（沿用作业默认参数）</el-button>
+      </div>
+      <div class="np-tip">节点参数仅对该计划中的此作业生效，覆盖「作业管理」里的默认参数；期次 period 由计划运行自动注入，一般无需填写。PROC 参数值支持 ${period} 占位符。</div>
+      <template #footer>
+        <el-button @click="paramDialog = false">{{ readonly ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="!readonly" type="primary" @click="saveNodeParam">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import request from '../utils/request'
 
 const NODE_W = 260, NODE_H = 64
 const props = defineProps({
@@ -68,6 +118,36 @@ const props = defineProps({
   readonly: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue'])
+
+const paramTypes = ['VARCHAR', 'INTEGER', 'BIGINT', 'DECIMAL', 'DATE', 'TIMESTAMP', 'BOOLEAN']
+const handlers = ref([])
+const paramDialog = ref(false), paramNode = ref(null), npRows = ref([])
+const paramNodeJob = computed(() => paramNode.value ? jobOf(paramNode.value.jobId) : null)
+const npSchema = computed(() => handlers.value.find(h => h.code === paramNodeJob.value?.javaCode)?.params || [])
+const parseParams = def => { try { return def ? JSON.parse(def) : [] } catch { return [] } }
+function paramTooltip(n) {
+  const ps = parseParams(n.paramDef)
+  if (!ps.length) return '点击配置该节点运行参数（覆盖作业默认参数）'
+  return '节点参数：' + ps.map(p => p.name + (p.value !== '' && p.value != null ? '=' + p.value : '')).join('，')
+}
+function openNodeParam(n) {
+  paramNode.value = n
+  npRows.value = parseParams(n.paramDef).map(p => ({ ...p }))
+  paramDialog.value = true
+}
+function fillNodeTemplate() {
+  const job = paramNodeJob.value
+  const fromJob = parseParams(job?.paramDef)
+  npRows.value = (fromJob.length ? fromJob : npSchema.value.map(p => ({ name: p.name, type: 'VARCHAR', value: '' })))
+    .filter(p => p.name !== 'period')
+    .map(p => ({ ...p }))
+}
+function saveNodeParam() {
+  const rows = npRows.value.filter(p => p.name && String(p.name).trim())
+  paramNode.value.paramDef = rows.length ? JSON.stringify(rows) : ''
+  paramDialog.value = false
+  emitChange()
+}
 
 const canvasRef = ref(null)
 const canvasWidth = ref(1360)
@@ -86,6 +166,7 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(measureCanvas)
     resizeObserver.observe(canvasRef.value)
   }
+  request.get('/schedule/job/java-handlers').then(r => { handlers.value = r.data || [] }).catch(() => {})
 })
 const paletteKeyword = ref('')
 const nodes = ref([])
@@ -108,7 +189,7 @@ const jobOf = id => jobMap.value[id]
 function syncFromModel(val) {
   try {
     const g = val ? JSON.parse(val) : {}
-    nodes.value = (g.nodes || []).map(n => ({ ...n , x: Number(n.x) || 0, y: Number(n.y) || 0 }))
+    nodes.value = (g.nodes || []).map(n => ({ ...n, x: Number(n.x) || 0, y: Number(n.y) || 0 }))
     edges.value = (g.edges || []).map(e => ({ ...e }))
   } catch {
     nodes.value = []
@@ -116,7 +197,14 @@ function syncFromModel(val) {
   }
 }
 function emitChange() {
-  emit('update:modelValue', JSON.stringify({ nodes: nodes.value.map(n => ({ id: n.id, jobId: n.jobId, x: Math.round(n.x), y: Math.round(n.y) })), edges: edges.value.map(e => ({ ...e })) }))
+  emit('update:modelValue', JSON.stringify({
+    nodes: nodes.value.map(n => {
+      const o = { id: n.id, jobId: n.jobId, x: Math.round(n.x), y: Math.round(n.y) }
+      if (n.paramDef) o.paramDef = n.paramDef
+      return o
+    }),
+    edges: edges.value.map(e => ({ ...e }))
+  }))
 }
 watch(() => props.modelValue, v => syncFromModel(v), { immediate: true })
 
@@ -289,5 +377,17 @@ onBeforeUnmount(() => {
 .port-out:hover { background: var(--wb-brand); }
 .node-del { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--wb-line); background: var(--wb-surface); color: var(--wb-ink-3); cursor: pointer; line-height: 14px; padding: 0; font-size: 12px; }
 .node-del:hover { color: #dc2626; border-color: #dc2626; }
+.node-param { position: absolute; top: -9px; right: 16px; height: 18px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--wb-line); background: var(--wb-surface); color: var(--wb-ink-3); cursor: pointer; font-size: 10px; line-height: 16px; }
+.node-param:hover { border-color: var(--wb-brand); color: var(--wb-brand); }
+.node-param.has-param { border-color: var(--wb-brand); background: var(--wb-brand-soft, rgba(59,130,246,.12)); color: var(--wb-brand); font-weight: 600; }
 .canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--wb-ink-3); pointer-events: none; }
+.np-meta { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 12px; color: var(--wb-ink-3); margin-bottom: 6px; }
+.np-meta code { font-family: ui-monospace, SFMono-Regular, monospace; color: var(--wb-brand); background: var(--wb-brand-soft, var(--wb-bg)); padding: 1px 6px; border-radius: 4px; }
+.np-schema { margin-top: 8px; padding: 8px 10px; background: var(--wb-bg); border: 1px solid var(--wb-line); border-radius: var(--wb-radius); font-size: 12px; color: var(--wb-ink-3); }
+.np-schema-title { font-size: 12px; font-weight: 600; color: var(--wb-ink); margin-bottom: 4px; }
+.np-schema-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0; }
+.np-schema-line code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; color: var(--wb-brand); background: var(--wb-brand-soft, var(--wb-bg)); padding: 1px 6px; border-radius: 4px; }
+.np-schema-example { opacity: .85; }
+.np-sub { font-size: 13px; font-weight: 600; margin: 14px 0 8px; color: var(--wb-ink); }
+.np-tip { color: var(--wb-ink-3); font-size: 12px; margin-top: 8px; }
 </style>
