@@ -89,7 +89,7 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
     }
 
     @Override
-    public List<Map<String, String>> javaHandlers() {
+    public List<Map<String, Object>> javaHandlers() {
         return javaJobRegistry.options();
     }
 
@@ -206,7 +206,7 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
 
         try {
             if ("JAVA".equals(jobType)) {
-                callJavaHandler(job.getJavaCode(), job.getParamDef());
+                callJavaHandler(job.getJavaCode(), job.getParamDef(), period);
             } else {
                 callProcedure(job.getProcName(), job.getParamDef(), job.getDbType());
             }
@@ -235,7 +235,7 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         return PageResult.of(p);
     }
 
-    private void callJavaHandler(String javaCode, String paramDef) throws Exception {
+    private void callJavaHandler(String javaCode, String paramDef, String period) throws Exception {
         Map<String, Object> params = new LinkedHashMap<>();
         if (StringUtils.hasText(paramDef)) {
             List<Map<String, Object>> rows = objectMapper.readValue(paramDef,
@@ -246,6 +246,10 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
                     params.put(String.valueOf(name).trim(), row.get("value"));
                 }
             }
+        }
+        // 计划运行时自动注入运行期次；作业参数显式配置的 period 优先
+        if (StringUtils.hasText(period) && !params.containsKey("period")) {
+            params.put("period", period);
         }
         javaJobRegistry.execute(javaCode, params);
     }

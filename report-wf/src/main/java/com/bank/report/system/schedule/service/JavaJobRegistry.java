@@ -35,12 +35,13 @@ public class JavaJobRegistry {
         handler.execute(params == null ? new LinkedHashMap<>() : params);
     }
 
-    public List<Map<String, String>> options() {
-        List<Map<String, String>> out = new ArrayList<>();
+    public List<Map<String, Object>> options() {
+        List<Map<String, Object>> out = new ArrayList<>();
         handlers.forEach((code, handler) -> {
-            Map<String, String> item = new LinkedHashMap<>();
+            Map<String, Object> item = new LinkedHashMap<>();
             item.put("code", code);
             item.put("name", handler.name());
+            item.put("params", handler.paramSchema());
             out.add(item);
         });
         return out;

@@ -117,9 +117,17 @@
           </el-col>
         </el-row>
         <el-form-item v-else label="JAVA 接口" prop="javaCode">
-          <el-select v-model="form.javaCode" filterable style="width:100%" placeholder="选择白名单注册的接口">
+          <el-select v-model="form.javaCode" filterable style="width:100%" placeholder="选择白名单注册的接口" @change="onJavaCodeChange">
             <el-option v-for="h in handlers" :key="h.code" :label="`${h.name} (${h.code})`" :value="h.code" />
           </el-select>
+          <div v-if="currentHandler?.params?.length" class="param-schema">
+            <div v-for="p in currentHandler.params" :key="p.name" class="schema-line">
+              <code>{{ p.name }}</code>
+              <el-tag v-if="p.required === '是'" size="small" type="danger" effect="plain">必填</el-tag>
+              <span>{{ p.desc }}</span>
+              <span v-if="p.example" class="schema-example">例：{{ p.example }}</span>
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="是否启用"><el-switch v-model="form.status" :active-value="1" :inactive-value="0" /></el-form-item>
         <el-form-item label="参数信息">
@@ -131,8 +139,11 @@
             <el-table-column label="值" min-width="170"><template #default="{ row }"><el-input v-model="row.value" size="small" placeholder="参数值" /></template></el-table-column>
             <el-table-column width="60" align="center"><template #default="{ row }"><el-button link type="danger" @click="paramRows.splice(paramRows.indexOf(row), 1)">删</el-button></template></el-table-column>
           </el-table>
-          <el-button size="small" style="margin-top:8px" @click="addParam">添加参数</el-button>
-          <div class="tip">{{ form.jobType === 'JAVA' ? '参数按名称传入 JAVA 接口；modelIds 可用逗号分隔' : '参数按表格顺序绑定存储过程 IN 参数；暂不支持 OUT 参数' }}</div>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+            <el-button size="small" @click="addParam">添加参数</el-button>
+            <el-button v-if="form.jobType === 'JAVA' && currentHandler?.params?.length" size="small" type="primary" plain @click="applyParamTemplate">填充参数模板</el-button>
+          </div>
+          <div class="tip">{{ form.jobType === 'JAVA' ? '参数按名称传入 JAVA 接口；作为计划作业运行时自动注入运行期次 period（已配置的值优先）' : '参数按表格顺序绑定存储过程 IN 参数；暂不支持 OUT 参数' }}</div>
         </el-form-item>
       </el-form>
       <template #footer><el-button @click="dialog = false">取消</el-button><el-button type="primary" @click="save">确定</el-button></template>
@@ -191,6 +202,7 @@ const rules = computed(() => ({
 }))
 const viewDialog = ref(false), viewRow = ref({}), viewParams = ref([])
 const categoryNames = computed(() => categories.value.map(c => c.name))
+const currentHandler = computed(() => handlers.value.find(h => h.code === form.javaCode))
 const formatTime = v => v ? String(v).replace('T', ' ').slice(0, 19) : '—'
 const parseParams = def => { try { return def ? JSON.parse(def) : [] } catch { return [] } }
 const paramSummary = row => {
@@ -232,6 +244,16 @@ function reset() {
   paramRows.value = []
 }
 function addParam() { paramRows.value.push({ name: '', type: 'VARCHAR', value: '' }) }
+function applyParamTemplate() {
+  const ps = currentHandler.value?.params || []
+  if (!ps.length) return
+  paramRows.value = ps.map(p => ({ name: p.name, type: 'VARCHAR', value: '' }))
+  ElMessage.success('已填充参数模板，请填写参数值')
+}
+function onJavaCodeChange() {
+  if (form.javaCode?.startsWith('validation:') && form.category === '通用作业') form.category = '校验作业'
+  applyParamTemplate()
+}
 function onTypeChange() { form.dbType = form.jobType === 'JAVA' ? 'JAVA' : 'DM' }
 function openAdd() { reset(); dialog.value = true }
 function openEdit(row) {
@@ -293,5 +315,9 @@ onMounted(async () => { await loadMeta(); load() })
 .filter-bar { margin-bottom: 4px; }
 .param-summary { font-size: 12px; color: var(--wb-ink-3); }
 .tip { color: var(--wb-ink-3); font-size: 12px; margin-top: 4px; }
+.param-schema { margin-top: 8px; padding: 8px 10px; background: var(--wb-bg); border: 1px solid var(--wb-line); border-radius: var(--wb-radius); font-size: 12px; color: var(--wb-ink-3); }
+.schema-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0; }
+.schema-line code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; color: var(--wb-brand); background: var(--wb-brand-soft, var(--wb-bg)); padding: 1px 6px; border-radius: 4px; }
+.schema-example { color: var(--wb-ink-3); opacity: .85; }
 .detail-sub { font-size: 13px; font-weight: 600; margin: 14px 0 8px; color: var(--wb-ink); }
 </style>

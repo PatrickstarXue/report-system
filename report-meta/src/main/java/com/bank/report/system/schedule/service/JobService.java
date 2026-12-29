@@ -16,7 +16,7 @@ public interface JobService extends IService<SysJob> {
 
     List<String> categories();
 
-    List<Map<String, String>> javaHandlers();
+    List<Map<String, Object>> javaHandlers();
 
     void saveJob(SysJob job);
 

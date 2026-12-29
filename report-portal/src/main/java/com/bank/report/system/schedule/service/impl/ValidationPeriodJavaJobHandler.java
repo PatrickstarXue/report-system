@@ -28,6 +28,14 @@ public class ValidationPeriodJavaJobHandler implements JavaJobHandler {
     }
 
     @Override
+    public List<Map<String, String>> paramSchema() {
+        List<Map<String, String>> list = new ArrayList<>();
+        list.add(ValidationJavaJobHandler.param("period", "报表期次", "是", "如 202610；作为计划作业运行时自动注入运行期次"));
+        list.add(ValidationJavaJobHandler.param("modelIds", "报表模型ID", "是", "多个用逗号分隔，如 M01,M02"));
+        return list;
+    }
+
+    @Override
     public void execute(Map<String, Object> params) {
         PeriodValidationRequest request = new PeriodValidationRequest();
         request.setPeriod(ValidationJavaJobHandler.str(params.get("period")));

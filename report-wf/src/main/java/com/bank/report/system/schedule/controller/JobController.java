@@ -44,7 +44,7 @@ public class JobController {
 
     @GetMapping("/java-handlers")
     @RequirePermission("menu:schedule:job")
-    public Result<List<Map<String, String>>> javaHandlers() {
+    public Result<List<Map<String, Object>>> javaHandlers() {
         return Result.ok(jobService.javaHandlers());
     }
 
