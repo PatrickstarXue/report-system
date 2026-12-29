@@ -15,6 +15,7 @@ import com.bank.report.system.schedule.mapper.SysJobMapper;
 import com.bank.report.system.schedule.mapper.SysJobPlanMapper;
 import com.bank.report.system.schedule.service.JobService;
 import com.bank.report.system.schedule.service.JavaJobRegistry;
+import com.bank.report.system.report.util.ReportPeriod;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -208,7 +209,7 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
             if ("JAVA".equals(jobType)) {
                 callJavaHandler(job.getJavaCode(), job.getParamDef(), period);
             } else {
-                callProcedure(job.getProcName(), job.getParamDef(), job.getDbType());
+                callProcedure(job.getProcName(), job.getParamDef(), job.getDbType(), period);
             }
             finish(execution, STATUS_SUCCESS, "执行成功", start);
             return execution.getId();
@@ -262,10 +263,19 @@ public class JobServiceImpl extends ServiceImpl<SysJobMapper, SysJob> implements
         executionMapper.updateById(execution);
     }
 
-    private void callProcedure(String procName, String paramDef, String dbType) throws Exception {
+    private void callProcedure(String procName, String paramDef, String dbType, String period) throws Exception {
         List<Map<String, Object>> params = Collections.emptyList();
         if (StringUtils.hasText(paramDef)) {
             params = objectMapper.readValue(paramDef, new TypeReference<List<Map<String, Object>>>() {});
+        }
+        // 计划运行时用运行期次替换 ${period} 占位符为 yyyy-MM-dd；手动执行缺省取当天
+        String dataDate = StringUtils.hasText(period) ? ReportPeriod.toDataDate(period) : LocalDate.now().toString();
+        for (Map<String, Object> p : params) {
+            if (p == null) continue;
+            Object v = p.get("value");
+            if (v != null && String.valueOf(v).contains("${period}")) {
+                p.put("value", String.valueOf(v).replace("${period}", dataDate));
+            }
         }
         final List<Map<String, Object>> finalParams = params;
         boolean gbase = "GBASE".equalsIgnoreCase(dbType);
