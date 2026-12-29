@@ -59,7 +59,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 
 const NODE_W = 176, NODE_H = 58
 const props = defineProps({
@@ -70,8 +70,23 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const canvasRef = ref(null)
-const canvasWidth = ref(900)
-const canvasHeight = ref(360)
+const canvasWidth = ref(1360)
+const canvasHeight = ref(480)
+let resizeObserver = null
+function measureCanvas() {
+  if (!canvasRef.value) return
+  const w = canvasRef.value.clientWidth
+  const h = canvasRef.value.clientHeight
+  if (w > 0) canvasWidth.value = w
+  if (h > 0) canvasHeight.value = h
+}
+onMounted(() => {
+  measureCanvas()
+  if (typeof ResizeObserver !== 'undefined' && canvasRef.value) {
+    resizeObserver = new ResizeObserver(measureCanvas)
+    resizeObserver.observe(canvasRef.value)
+  }
+})
 const paletteKeyword = ref('')
 const nodes = ref([])
 const edges = ref([])
@@ -107,7 +122,7 @@ watch(() => props.modelValue, v => syncFromModel(v), { immediate: true })
 
 function canvasPoint(e) {
   const rect = canvasRef.value.getBoundingClientRect()
-  return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  return { x: e.clientX - rect.left + canvasRef.value.scrollLeft, y: e.clientY - rect.top + canvasRef.value.scrollTop }
 }
 function onPaletteDragStart(e, job) {
   e.dataTransfer.setData('text/plain', 'job:' + job.id)
@@ -226,21 +241,22 @@ function autoLayout() {
   emitChange()
 }
 onBeforeUnmount(() => {
+  if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null }
   window.removeEventListener('mousemove', onWindowMove)
   window.removeEventListener('mouseup', onWindowUp)
 })
 </script>
 
 <style scoped>
-.graph-editor { border: 1px solid var(--wb-line); border-radius: var(--wb-radius); overflow: hidden; }
+.graph-editor { width: 100%; flex: 1; min-width: 0; border: 1px solid var(--wb-line); border-radius: var(--wb-radius); overflow: hidden; }
 .graph-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; background: var(--wb-bg); border-bottom: 1px solid var(--wb-line); }
 .graph-hint { font-size: 12px; color: var(--wb-ink-3); }
 .graph-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .graph-body { display: flex; }
-.job-palette { width: 196px; flex: 0 0 196px; border-right: 1px solid var(--wb-line); background: var(--wb-surface); display: flex; flex-direction: column; }
+.job-palette { width: 240px; flex: 0 0 240px; border-right: 1px solid var(--wb-line); background: var(--wb-surface); display: flex; flex-direction: column; }
 .palette-title { font-size: 12px; font-weight: 600; color: var(--wb-ink-3); padding: 10px 12px 6px; }
 .palette-search { margin: 0 10px 8px; }
-.palette-list { overflow-y: auto; max-height: 360px; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.palette-list { overflow-y: auto; max-height: 480px; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 6px; }
 .palette-item { border: 1px solid var(--wb-line); border-radius: var(--wb-radius); padding: 7px 9px; cursor: grab; background: var(--wb-bg); }
 .palette-item:hover { border-color: var(--wb-brand); }
 .palette-name { font-size: 12px; font-weight: 600; color: var(--wb-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -249,7 +265,7 @@ onBeforeUnmount(() => {
 .palette-type.is-java { background: rgba(217,119,6,.14); color: #b45309; }
 .palette-empty { font-size: 12px; color: var(--wb-ink-3); text-align: center; padding: 20px 0; }
 .graph-canvas {
-  position: relative; flex: 1; min-width: 0; height: 360px; overflow: auto;
+  position: relative; flex: 1; min-width: 0; height: 480px; overflow: auto;
   background-color: var(--wb-surface);
   background-image: linear-gradient(var(--wb-line) 1px, transparent 1px), linear-gradient(90deg, var(--wb-line) 1px, transparent 1px);
   background-size: 20px 20px;

@@ -58,7 +58,7 @@
     </section>
 
     <!-- 新增 / 修改 -->
-    <el-dialog v-model="dialog" :title="form.id ? '修改计划' : '新增计划'" width="1080px" top="4vh" destroy-on-close>
+    <el-dialog v-model="dialog" :title="form.id ? '修改计划' : '新增计划'" width="min(94vw, 1580px)" top="3vh" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="92px">
         <el-row :gutter="16">
           <el-col :span="12"><el-form-item label="计划编码" prop="planCode"><el-input v-model="form.planCode" :disabled="!!form.id" placeholder="如 PLAN_DAILY_SYNC" /></el-form-item></el-col>
@@ -94,7 +94,7 @@
     </el-dialog>
 
     <!-- 查看 -->
-    <el-dialog v-model="viewDialog" title="计划详情" width="1080px" top="4vh" destroy-on-close>
+    <el-dialog v-model="viewDialog" title="计划详情" width="min(94vw, 1580px)" top="3vh" destroy-on-close>
       <el-descriptions :column="3" border size="small">
         <el-descriptions-item label="计划编码">{{ viewRow.planCode }}</el-descriptions-item>
         <el-descriptions-item label="计划名称">{{ viewRow.planName }}</el-descriptions-item>
