@@ -483,7 +483,7 @@ function detectModuleId() {
   }
   const path = route.path || ''
   if (path.startsWith('/message')) return 'menu-message-center'
-  if (path.startsWith('/portal/overview')) return 'overview'
+  if (path.startsWith('/portal/overview') || path.startsWith('/system/dict')) return 'overview'
   if (path.startsWith('/ai')) return 'ai'
   if (path.startsWith('/system')) return 'system'
   if (path.startsWith('/meta')) return 'meta'

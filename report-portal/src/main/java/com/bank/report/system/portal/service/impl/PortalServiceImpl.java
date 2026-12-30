@@ -108,7 +108,7 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
         MenuNode scheduleRoot = firstChild(findByCode(roots, "menu:schedule"));
         MenuNode metaRoot = firstChild(findByCode(roots, "menu:meta"));
         addIfNotNull(grouped.get("SYSTEM"), moduleLink("system", "系统管理", firstPath(systemRoot, "/system/org"), "setting", anyAllowed(findByCode(roots, "system"))));
-        addIfNotNull(grouped.get("SERVICE"), moduleLink("overview", "报送全景", "/portal/overview", "data-analysis", true));
+        addIfNotNull(grouped.get("SERVICE"), moduleLink("overview", "数据全景", "/portal/overview", "data-analysis", true));
         MenuNode aiRoot = aiCenterMenu();
         addIfNotNull(grouped.get("SERVICE"), moduleLink(aiRoot.getId(), aiRoot.getName(),
                 aiRoot.getPath(), aiRoot.getIcon(), true));
@@ -149,8 +149,8 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
         List<MenuNode> nodes = new ArrayList<>();
         List<MenuNode> systemChildren = new ArrayList<>(childrenOf(roots, "system"));
         addIfNotNull(nodes, moduleRoot(systemChildren, "system", "系统管理", "/system/org", "setting", "SYSTEM"));
-        // 报送全景：领导视角，全员可见，与系统管理同级
-        addIfNotNull(nodes, moduleLink("overview", "报送全景", "/portal/overview", "data-analysis", true));
+        // 数据全景：合并「报送全景」与「数据字典」两个子菜单，与系统管理同级
+        addIfNotNull(nodes, dataPanoramaMenu(systemChildren));
         // 智能协同：简报 + 校验归因 + 审批预审 + 知识问答 + 新规拆解
         addIfNotNull(nodes, aiCenterMenu());
         // 消息中心：全员默认可见，与系统管理同级，含三个子菜单
@@ -647,6 +647,29 @@ public class PortalServiceImpl extends ServiceImpl<PortalFuncMapper, PortalFunc>
             sub.setIcon("magic-stick");
             sub.setSortNo(i + 1);
             root.getChildren().add(sub);
+        }
+        return root;
+    }
+
+    /** 数据全景：合并「报送全景」与「数据字典」两个子菜单（数据字典从系统管理摘出，沿用原权限控制） */
+    private MenuNode dataPanoramaMenu(List<MenuNode> systemChildren) {
+        MenuNode root = moduleLink("overview", "数据全景", "/portal/overview", "data-analysis", true);
+        root.setSortNo(880);
+        root.setCategory("SYSTEM");
+
+        MenuNode overview = moduleLink("overview-report", "报送全景", "/portal/overview", "data-analysis", true);
+        overview.setSortNo(1);
+        root.getChildren().add(overview);
+
+        Iterator<MenuNode> it = systemChildren.iterator();
+        while (it.hasNext()) {
+            MenuNode child = it.next();
+            if ("menu:system:dict".equals(child.getCode())) {
+                it.remove();
+                child.setSortNo(2);
+                root.getChildren().add(child);
+                break;
+            }
         }
         return root;
     }
