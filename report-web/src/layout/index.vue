@@ -187,7 +187,7 @@
           <el-button type="text" @click="logout">退出</el-button>
         </div>
       </el-header>
-      <el-main class="main" :class="{ 'map-expanded': mapOpen, 'home-main': route.path === '/welcome', 'with-tabs': route.path !== '/welcome' }">
+      <el-main ref="mainRef" class="main" :class="{ 'map-expanded': mapOpen, 'home-main': route.path === '/welcome', 'with-tabs': route.path !== '/welcome' }">
         <TabsView v-if="route.path !== '/welcome'" />
         <router-view v-slot="{ Component }">
           <keep-alive :max="20">
@@ -195,7 +195,7 @@
           </keep-alive>
         </router-view>
         <transition name="map-expand">
-          <div v-if="mapOpen" class="map-expand" @click.self="mapOpen = false">
+          <div v-if="mapOpen" class="map-expand" :style="mapExpandStyle" @click.self="mapOpen = false">
             <div class="map-panel">
               <div class="map-panel-head">
                 <span>报送系统总地图</span>
@@ -264,6 +264,20 @@ function switchReduceTransparency(value) {
 }
 
 const mapOpen = ref(false)
+const mainRef = ref(null)
+const mapExpandStyle = ref({})
+function syncMapRect() {
+  const el = mainRef.value?.$el || mainRef.value
+  if (!el || !el.getBoundingClientRect) return
+  const r = el.getBoundingClientRect()
+  mapExpandStyle.value = {
+    top: r.top + 'px',
+    left: r.left + 'px',
+    right: (window.innerWidth - r.right) + 'px',
+    bottom: (window.innerHeight - r.bottom) + 'px'
+  }
+}
+function onMapResize() { if (mapOpen.value) syncMapRect() }
 const mapLoading = ref(false)
 const mapCategories = ref([])
 const aiOpen = ref(false)
@@ -508,6 +522,7 @@ function switchModule(id) {
 }
 
 async function openMap() {
+  syncMapRect()
   mapOpen.value = true
   mapLoading.value = true
   try { mapCategories.value = (await request.get('/portal/map')).data?.categories || [] }
@@ -552,10 +567,12 @@ onMounted(() => {
   loadTaskCounts()
   loadUnread()
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', onMapResize)
   offTodoChanged = onTodoChanged(() => { loadTaskCounts(); loadUnread() })
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', onMapResize)
   if (offTodoChanged) offTodoChanged()
   if (unlockTimer) clearTimeout(unlockTimer)
 })
@@ -645,7 +662,8 @@ onUnmounted(() => {
 .main.home-main { padding: 0; }
 .main.map-expanded { overflow: hidden; }
 
-.map-expand { position: absolute; inset: 0; z-index: 20; background: var(--wb-scrim); display: flex; align-items: stretch; justify-content: flex-start; }
+/* 总地图改为 fixed 并按 main 视口矩形定位，避免页面滚动时抽屉随之偏移 */
+.map-expand { position: fixed; top: 60px; left: 220px; right: 0; bottom: 0; z-index: 20; background: var(--wb-scrim); display: flex; align-items: stretch; justify-content: flex-start; }
 .map-panel { width: 80%; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--wb-line); background: var(--wb-surface); }
 .map-panel-head { height: 56px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-size: 17px; font-weight: 600; color: var(--wb-brand); border-bottom: 1px solid var(--wb-line); }
 .map-panel-body { flex: 1; overflow-y: auto; padding: 18px 20px 28px; }
